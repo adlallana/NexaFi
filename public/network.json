@@ -1,6 +1,1 @@
-{
-  "chainName": "Base Sepolia",
-  "chainId": 84532,
-  "rpcUrl": "https://sepolia.base.org",
-  "explorer": "https://sepolia.basescan.org"
-}
+{"chainName":"Base Sepolia","chainId":84532,"rpcUrl":"https://sepolia.base.org","explorer":"https://sepolia.basescan.org"}

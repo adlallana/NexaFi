@@ -1,0 +1,12 @@
+{
+  "name": "nexafi",
+  "version": "1.0.0",
+  "scripts": {
+    "start": "node public/server.js",
+    "setup": "forge install --no-git foundry-rs/forge-std OpenZeppelin/openzeppelin-contracts@v5.1.0 && npm install && forge build",
+    "test": "forge test -vv"
+  },
+  "dependencies": {
+    "ethers": "^6.17.0"
+  }
+}

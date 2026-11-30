@@ -1,0 +1,70 @@
+<!doctype html><html lang="en" data-theme="dark"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="color-scheme" content="dark light">
+<title>NexaFi</title>
+<script>try{var t=localStorage.getItem('nexafi-theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="style.css"></head><body>
+<header>
+  <div class="logo"><i></i>NexaFi</div>
+  <nav id="nav"><a href="#/" id="navDash">Dashboard</a><a href="#/markets" id="navMarkets">Markets</a><a href="#/admin" id="navAdmin" hidden>Admin</a></nav>
+  <span class="spacer"></span>
+  <span class="net"><i></i><span id="netBadge"></span><span class="pill" id="netTag"></span></span>
+  <span class="pill active" id="rolePill" hidden>Admin</span>
+  <span class="pill" id="walletPill" hidden></span>
+  <button class="btn" id="connectBtn" hidden>Connect wallet</button>
+  <button class="btn ghost" id="faucetBtn" hidden>Get test tokens</button>
+  <button class="iconbtn" id="themeBtn" aria-label="Switch light or dark theme" title="Switch theme"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.5a6.5 6.5 0 0 1 0 13z" fill="currentColor"/></svg></button>
+  <span class="menuwrap"><button class="iconbtn" id="menuBtn" aria-label="More" aria-haspopup="true">⋯</button>
+    <div class="menu" id="menu" hidden><button id="helpBtn">How to test</button><button id="contractsBtn">Contracts</button><a id="feedbackLink" href="#" target="_blank" rel="noopener" hidden>Feedback</a></div></span>
+</header>
+<main>
+  <div class="banner warn" id="pauseBanner" hidden><b>PAUSED</b><span>New supply, deposits and borrowing are paused by the admin. Repay and withdraw still work.</span></div>
+  <div class="banner warn" id="freezeBanner" hidden><b>FROZEN</b><span id="freezeText"></span></div>
+  <div id="howtoSrc" hidden><ol>
+      <li><b>Lend.</b> Supply nTZS. Watch the supply APY, pool utilization and the cTSH price. The price only rises when borrowers repay.</li>
+      <li><b>Borrow.</b> Deposit tCRDB or tNMB, then borrow up to 60% of its value. You receive the amount minus the 4% upfront fee. Check the rate, health factor and Net APY.</li>
+      <li><b>Repay.</b> Repay in part, then in full (Max). Lenders then see the cTSH price and their earned interest go up.</li>
+      <li><b>Liquidate.</b> Borrow close to your limit. Ask the admin to lower a price (one update can move at most 50%) until the loan's health factor is below 1.0. A move of 25% or more freezes that asset (no borrowing, collateral withdrawal or liquidation) until the admin resumes it, so expect to wait for that. From a different account, press <i>Liquidate</i> in "Open loans". The table shows your estimated profit.</li>
+      <li><b>Pause.</b> Push pool utilization to 90% with several borrowers: new borrowing stops until repayments or new supply bring it down.</li>
+    </ol></div>
+
+  <section id="viewDash" class="view">
+    <h1>Dashboard</h1>
+    <div class="kpis">
+      <div><span>Net worth</span><b id="netWorth"></b></div>
+      <div><span>Net APY</span><b id="netApy"></b></div>
+      <div><span>Health factor</span><b id="hf"></b><button class="link" id="riskBtn">Risk details</button></div>
+    </div>
+    <div id="riskAlert"></div>
+    <div class="grid2">
+      <div class="stack"><div class="panel" id="yourSupplies"></div><div class="panel" id="toSupply"></div><div class="panel" id="colAssets"></div></div>
+      <div class="stack"><div class="panel" id="yourBorrows"></div><div class="panel" id="toBorrow"></div><div class="panel" id="yourCollateral"></div><div class="panel" id="debtDetails" hidden></div></div>
+    </div>
+    <div class="panel" id="riskPanel"></div>
+    <div class="panel"><h2>Your activity</h2><div id="myActivity" class="scroll"></div></div>
+    <div class="panel" id="liqPanel"></div>
+  </section>
+
+  <section id="viewMarkets" class="view" hidden>
+    <h1>Markets</h1>
+    <div class="kpis"><div><span>Total supplied</span><b id="tvl"></b></div><div><span>Total borrowed</span><b id="borrowed"></b></div><div><span>Available liquidity</span><b id="liquidity"></b></div></div>
+    <div class="panel" id="mktBorrow"></div>
+    <div class="panel" id="mktCol"></div>
+  </section>
+
+  <section id="viewAsset" class="view" hidden></section>
+
+  <section id="viewAdmin" class="view" hidden>
+    <h1>Admin</h1>
+    <div class="panel"><h2>Prices</h2><p class="pnote" id="priceInfo"></p>
+      <div id="freezeBox" style="padding:0 20px"></div>
+      <div class="form"><select id="priceAsset"></select><input id="priceVal" type="number" placeholder="New demo price in nTZS"><button class="btn" id="priceBtn">Set demo price</button></div></div>
+    <div class="panel"><h2>Pause</h2><p class="pnote" id="pauseInfo"></p>
+      <div class="form"><button class="btn" id="pauseBtn">Pause</button></div></div>
+    <div class="panel" id="protocolPanel"></div>
+    <details class="panel"><summary>Loan terms</summary><div class="info" id="termsBox" style="margin:0 20px 16px"></div></details>
+    <div class="panel"><h2>All user activity</h2><div id="allActivity" class="scroll"></div></div>
+    <div class="panel" id="liqPanelAdmin"></div>
+  </section>
+</main>
+<div id="overlay" hidden><div class="modal" id="modal" role="dialog" aria-modal="true"></div></div><div id="toast"></div>
+<script src="vendor/ethers.umd.min.js"></script><script src="app.js"></script></body></html>

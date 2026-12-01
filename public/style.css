@@ -154,3 +154,5 @@ details.panel summary{padding:14px 20px;cursor:pointer;font-weight:700}
 @media(prefers-reduced-motion:reduce){.modal{animation:none}.bar b,.fill{transition:none}}
 
 .split{display:grid;grid-template-columns:1fr 1fr;gap:20px;padding:0 20px 8px}.split h3{margin:0 0 6px;font-size:14px;color:var(--mute);font-weight:600}.split .big{font-size:26px;font-weight:600;margin-bottom:10px}.split .big small{font-size:14px;color:var(--mute)}@media(max-width:700px){.split{grid-template-columns:1fr}}
+
+.guest .kpis,.guest #riskAlert,.guest #yourSupplies,.guest #yourBorrows,.guest #yourCollateral,.guest #debtDetails,.guest #riskPanel,.guest #activityPanel,.guest #liqPanel{display:none!important}

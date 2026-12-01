@@ -29,6 +29,7 @@ const ABI = {
   oracle: ['function priceInNtzs(address) view returns (uint256)', 'function owner() view returns (address)', 'function setPrice(address,uint256)', 'function MAX_PRICE_CHANGE_BPS() view returns (uint256)', 'function frozen(address) view returns (bool)', 'function FREEZE_CHANGE_BPS() view returns (uint256)', 'event PriceUpdated(address indexed asset, uint256 newPriceInNtzs)', 'function resume(address)'],
 };
 let cfg, provider, signer, me, C = {}, A = {}, D = null, cur = null;
+let guest = true, walletProvider = null; // guest: nobody connected yet, the page only reads public pool data
 const num = (v) => Number(ethers.formatUnits(v, 18));
 const fmt = (v, d = 2) => v.toLocaleString('en-US', { maximumFractionDigits: d });
 const big = (s) => { s = String(s || '0'); if (/e/i.test(s)) s = Number(s).toFixed(18); const [i, f = ''] = s.split('.'); return ethers.parseUnits((i || '0') + '.' + (f.slice(0, 18) || '0'), 18); };
@@ -42,6 +43,11 @@ async function act(fn) {
 }
 function friendly(e) {
   const m = e.reason || e.shortMessage || e.message || String(e);
+  if (/coalesce/i.test(m)) { // ethers wraps an RPC error it cannot read: show the real reason from inside it
+    const inner = (e.error && (e.error.message || (e.error.data && e.error.data.message))) || (e.info && e.info.error && e.info.error.message) || '';
+    console.error('RPC error detail', e);
+    return 'Network error' + (inner ? ': ' + inner : ': the RPC did not answer. Try again, or switch the RPC URL in your wallet') ;
+  }
   if (e.code === 'ACTION_REJECTED' || /user rejected|user denied/i.test(m)) return 'Transaction cancelled in your wallet';
   if (/FAUCET_COOLDOWN/.test(m)) return 'You can claim test tokens once every 24 hours';
   if (/PRICE_CHANGE_TOO_LARGE/.test(m)) return `One price update can move a price by at most ${P.maxMove / 100}%. Make the change in smaller steps`;
@@ -60,19 +66,32 @@ async function ensureChain() {
     await window.ethereum.request({ method: 'wallet_addEthereumChain', params: [{ chainId: hex, chainName: NET.chainName, rpcUrls: [NET.rpcUrl], nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, blockExplorerUrls: NET.explorer ? [NET.explorer] : [] }] });
   }
 }
-async function connect() {
-  await ensureChain(); await provider.send('eth_requestAccounts', []); signer = await provider.getSigner();
-  me = await signer.getAddress(); A = cfg.deployments;
-  C = { pool: new ethers.Contract(A.pool, ABI.pool, signer), cm: new ethers.Contract(A.collateralManager, ABI.cm, signer),
-    oracle: new ethers.Contract(A.oracle, ABI.oracle, signer), tok: (k) => new ethers.Contract(A[k], ABI.erc20, signer) };
+// Builds the contract handles for whoever is looking: a read-only RPC connection for a guest, or the wallet's signer once connected.
+async function bootstrap(runner, addr) {
+  A = cfg.deployments; me = addr;
+  C = { pool: new ethers.Contract(A.pool, ABI.pool, runner), cm: new ethers.Contract(A.collateralManager, ABI.cm, runner),
+    oracle: new ethers.Contract(A.oracle, ABI.oracle, runner), tok: (k) => new ethers.Contract(A[k], ABI.erc20, runner) };
   const v = (await Promise.all([C.pool.DEMO_BORROW_FEE_BPS(), C.pool.MAX_UTILIZATION_BPS(), C.cm.LOAN_TO_VALUE_BPS(), C.cm.LIQUIDATION_THRESHOLD_BPS(), C.pool.MIN_LIQUIDATION_BPS(), C.pool.LIQUIDATION_BONUS_BPS(),
     C.oracle.MAX_PRICE_CHANGE_BPS(), C.pool.UTIL_TIER1_BPS(), C.pool.UTIL_TIER2_BPS(), C.pool.RATE_TIER1_BPS(), C.pool.RATE_TIER2_BPS(), C.pool.RATE_AT_CAP_BPS(), C.oracle.FREEZE_CHANGE_BPS(), C.pool.LIQUIDATION_INSURANCE_BPS(), C.pool.LENDER_INTEREST_BPS(), C.pool.RESERVE_INTEREST_BPS(), C.pool.INSURANCE_INTEREST_BPS()])).map(Number);
   P = { ...P, feeBps: v[0], capBps: v[1], ltvBps: v[2], liqBps: v[3], closeBps: v[4], bonusBps: v[5], maxMove: v[6], t1: v[7], t2: v[8], r1: v[9], r2: v[10], rMax: v[11], freezePct: v[12] / 100, insBonusBps: v[13], lenderBps: v[14], reserveBps: v[15], insBps: v[16] };
-  isAdmin = (await C.oracle.owner()).toLowerCase() === me.toLowerCase(); // the demo admin owns the price feed
+  isAdmin = addr !== ethers.ZeroAddress && (await C.oracle.owner()).toLowerCase() === addr.toLowerCase(); // the demo admin owns the price feed
+  guest = addr === ethers.ZeroAddress;
+  document.body.classList.toggle('guest', guest);
   $('#navDash').hidden = isAdmin; $('#navAdmin').hidden = !isAdmin; $('#rolePill').hidden = !isAdmin;
+  $('#connectBtn').hidden = !guest; $('#walletPill').hidden = guest;
   route();
   await refresh();
 }
+
+async function connect() {
+  if (!walletProvider) { $('#guestNote').innerHTML = noWalletText(); throw new Error('Open this page in a wallet app or a browser with a wallet to connect'); }
+  await ensureChain(); await walletProvider.send('eth_requestAccounts', []);
+  signer = await walletProvider.getSigner(); provider = walletProvider;
+  await bootstrap(signer, await signer.getAddress());
+}
+
+const noWalletText = () => `No wallet found in this browser. Open this page inside your wallet app's browser, for example <a href="https://link.metamask.io/dapp/${location.host}${location.pathname}" style="color:var(--g1)">in MetaMask</a>, or use a desktop browser with a wallet extension.`;
+const promptConnect = () => $('#connectBtn').click();
 
 async function refresh() {
   try {
@@ -156,6 +175,7 @@ function render() {
   $('#freezeBanner').hidden = !frozenSyms.length;
   $('#freezeText').textContent = `${frozenSyms.join(' and ')} frozen after a ${P.freezePct}%+ price move. Borrowing, collateral withdrawal and liquidation wait for the admin.`;
 
+  if (guest) { $('#guestNote').hidden = false; if (walletProvider) $('#guestNote').textContent = 'Browse the markets. Connect your wallet to supply, borrow or deposit collateral.'; } else $('#guestNote').hidden = true;
   $('#netWorth').innerHTML = `${sp(net)} <small>nTZS</small>`;
   $('#netApy').textContent = (netApy > 0 ? '+' : '') + netApy.toFixed(2) + '%'; $('#netApy').className = netApy < 0 ? 'bad' : '';
   $('#hf').textContent = hfText(hf); $('#hf').className = tone(hf);
@@ -168,11 +188,11 @@ function render() {
 
   // Assets to supply (nTZS only)
   $('#toSupply').innerHTML = phead('Assets to supply') + thead('Asset', 'Wallet balance', 'Supply APY') +
-    row('ntzs', `<div>${sp(D.ntzs)}</div><div>${supplyApy().toFixed(2)}%</div>`, btn('supply', 'ntzs', 'Supply', 0, D.halted), 'Lend to earn', ['Wallet balance', 'Supply APY']);
+    row('ntzs', `<div>${guest ? '—' : sp(D.ntzs)}</div><div>${supplyApy().toFixed(2)}%</div>`, btn('supply', 'ntzs', 'Supply', 0, D.halted), 'Lend to earn', ['Wallet balance', 'Supply APY']);
 
   // Collateral assets (tCRDB, tNMB): what can be deposited
   $('#colAssets').innerHTML = phead('Collateral assets', `<span>Max LTV <b>${P.ltvBps / 100}%</b></span><span>Liquidation <b>${P.liqBps / 100}%</b></span>`, 'Mock share tokens priced by an admin-set demo feed. They earn nothing; they back your loan.') + thead('Asset', 'Wallet balance', 'Price') +
-    COL.map((k) => { const c = D.cols[k]; return row(k, `<div>${fmt(c.bal, 4)}</div><div>${fmt(c.price, 0)} nTZS</div>`, btn('deposit', k, 'Deposit', 0, D.halted), 'Mock share', ['Wallet balance', 'Price']); }).join('');
+    COL.map((k) => { const c = D.cols[k]; return row(k, `<div>${guest ? '—' : fmt(c.bal, 4)}</div><div>${fmt(c.price, 0)} nTZS</div>`, btn('deposit', k, 'Deposit', 0, D.halted), 'Mock share', ['Wallet balance', 'Price']); }).join('');
 
   // Your collateral: what is deposited, shown in full
   const dep = COL.filter((k) => D.cols[k].dep > 0);
@@ -186,8 +206,8 @@ function render() {
   // Assets to borrow
   const av = maxFor('borrow', 'ntzs');
   $('#toBorrow').innerHTML = phead('Assets to borrow', '', `Variable rate set by pool utilization (${curveText()}). ${P.feeBps / 100}% fee once at origination. Borrowing pauses at ${P.capBps / 100}% utilization.`) + thead('Asset', 'Available', 'Borrow rate') +
-    row('ntzs', `<div>${sp(av)}</div><div>${interestPct().toFixed(2)}%</div>`, btn('borrow', 'ntzs', 'Borrow', 0, av <= 0), `${P.feeBps / 100}% fee`, ['Available', 'Borrow rate']) +
-    (D.col <= 0 ? '<div class="empty" style="padding-top:4px">Deposit collateral to unlock borrowing.</div>' : '');
+    row('ntzs', `<div>${guest ? sp(D.poolAvail) : sp(av)}</div><div>${interestPct().toFixed(2)}%</div>`, btn('borrow', 'ntzs', 'Borrow', 0, guest ? D.poolAvail <= 0 : av <= 0), `${P.feeBps / 100}% fee`, ['Available', 'Borrow rate']) +
+    (!guest && D.col <= 0 ? '<div class="empty" style="padding-top:4px">Deposit collateral to unlock borrowing.</div>' : '');
 
   renderDebtDetails();
   renderRisk(hf);
@@ -265,7 +285,7 @@ function renderAsset(id) {
       <div class="panel"><h2>Borrow terms</h2><div class="facts"><div><span>Upfront fee</span><b>${P.feeBps / 100}% once</b></div><div><span>Max LTV</span><b>${P.ltvBps / 100}%</b></div><div><span>Liquidation threshold</span><b>${P.liqBps / 100}%</b></div><div><span>Liquidation bonus</span><b>${P.bonusBps / 100}%</b></div><div><span>Close factor</span><b>${P.closeBps / 100}%</b></div></div></div>`;
   } else {
     const c = D.cols[id];
-    body = `<div class="panel"><h2>Collateral status</h2><div class="cards">${stat('Price (demo feed)', fmt(c.price, 0) + ' nTZS')}${stat('Total deposited', fmt(c.total, 4) + ' ' + m.sym)}${stat('Max LTV', P.ltvBps / 100 + '%')}${stat('Liquidation threshold', P.liqBps / 100 + '%')}${stat('Liquidation bonus', P.bonusBps / 100 + '%')}${stat('Your deposit', fmt(c.dep, 4) + ' ' + m.sym)}</div>${c.frozen ? '<div class="pad"><span class="bad">Frozen after a large price move.</span></div>' : ''}</div>
+    body = `<div class="panel"><h2>Collateral status</h2><div class="cards">${stat('Price (demo feed)', fmt(c.price, 0) + ' nTZS')}${stat('Total deposited', fmt(c.total, 4) + ' ' + m.sym)}${stat('Max LTV', P.ltvBps / 100 + '%')}${stat('Liquidation threshold', P.liqBps / 100 + '%')}${stat('Liquidation bonus', P.bonusBps / 100 + '%')}${guest ? '' : stat('Your deposit', fmt(c.dep, 4) + ' ' + m.sym)}</div>${c.frozen ? '<div class="pad"><span class="bad">Frozen after a large price move.</span></div>' : ''}</div>
       <div class="panel"><h2>Demo price history</h2><div class="pad">${priceChart(id)}</div></div>`;
   }
   const acts = id === 'ntzs' ? btn('supply', 'ntzs', 'Supply', 0, D.halted) + btn('borrow', 'ntzs', 'Borrow', 1, maxFor('borrow', 'ntzs') <= 0) : btn('deposit', id, 'Deposit', 0, D.halted);
@@ -479,6 +499,7 @@ function openContracts() {
 }
 
 async function claimFaucet() {
+  if (guest) return promptConnect();
   const faucet = new ethers.Contract(A.faucet, ['function claimAll()'], signer);
   await act(() => faucet.claimAll());
 }
@@ -493,10 +514,12 @@ async function loadConfig() {
 async function init() {
   cfg = await loadConfig(); NET = cfg.network || NET; A = cfg.deployments;
   if (!A.pool) { toast('Contracts are not deployed yet. Run the deploy script first.', true); return; }
-  if (!window.ethereum) { toast('Install a browser wallet such as MetaMask to use this app', true); return; }
-  provider = new ethers.BrowserProvider(window.ethereum);
-  $('#connectBtn').hidden = false; $('#faucetBtn').hidden = !A.faucet; $('#faucetBtn').onclick = claimFaucet;
-  window.ethereum.on('accountsChanged', () => location.reload()); window.ethereum.on('chainChanged', () => location.reload());
+  readProvider = new ethers.JsonRpcProvider(cfg.rpcUrl, NET.chainId, { staticNetwork: true }); provider = readProvider;
+  if (window.ethereum) {
+    walletProvider = new ethers.BrowserProvider(window.ethereum);
+    window.ethereum.on('accountsChanged', () => location.reload()); window.ethereum.on('chainChanged', () => location.reload());
+  }
+  $('#faucetBtn').hidden = !A.faucet; $('#faucetBtn').onclick = claimFaucet;
   $('#netTag').textContent = 'Testnet';
   $('#themeBtn').onclick = () => { const t = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'; document.documentElement.dataset.theme = t; try { localStorage.setItem('nexafi-theme', t); } catch {} };
   $('#menuBtn').onclick = (e) => { e.stopPropagation(); $('#menu').hidden = !$('#menu').hidden; };
@@ -510,19 +533,22 @@ async function init() {
   $('#pauseBtn').onclick = () => act(() => C.pool.setEmergencyPause(!D.halted));
   $('#priceBtn').onclick = () => act(() => C.oracle.setPrice(A[$('#priceAsset').value], big($('#priceVal').value)));
   document.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-act]'); if (b && D) return openAction(b.dataset.act, b.dataset.id);
+    const b = e.target.closest('[data-act]'); if (b && D) return guest ? promptConnect() : openAction(b.dataset.act, b.dataset.id);
     const rs = e.target.closest('[data-resume]'); if (rs && D) return act(() => C.oracle.resume(A[rs.dataset.resume]));
     const go = e.target.closest('[data-go]'); if (go) { location.hash = go.dataset.go; return; }
-    const l = e.target.closest('[data-liq]'); if (l && D) return openLiquidate(l.dataset.liq);
+    const l = e.target.closest('[data-liq]'); if (l && D) return guest ? promptConnect() : openLiquidate(l.dataset.liq);
     const c = e.target.closest('[data-copy]');
     if (c) { try { navigator.clipboard.writeText(c.dataset.copy).then(() => toast('Address copied'), () => toast('Copy blocked, select the address instead')); } catch { toast('Copy blocked, select the address instead'); } }
     if (e.target.id === 'overlay') closeModal();
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
   let poller = null;
-  const start = async () => { await connect(); $('#connectBtn').hidden = true; $('#walletPill').hidden = false; $('#walletPill').textContent = me.slice(0, 6) + '…' + me.slice(-4); if (!poller) poller = setInterval(() => { if ($('#overlay').hidden) refresh(); }, 60000); if (!window.debtTick) window.debtTick = setInterval(() => { if (D && !isAdmin) renderDebtDetails(); }, 15000); };
+  const startPolling = () => { if (!poller) poller = setInterval(() => { if ($('#overlay').hidden) refresh(); }, 60000); if (!window.debtTick) window.debtTick = setInterval(() => { if (D && !isAdmin && !guest) renderDebtDetails(); }, 15000); };
+  const start = async () => { await connect(); startPolling(); };
   $('#connectBtn').onclick = () => start().catch((e) => toast(friendly(e), true));
-  const authorised = await provider.send('eth_accounts', []);
-  if (authorised.length) await start(); else toast('Connect your wallet to continue');
+  // Everyone sees the public markets first; a wallet that is already authorised connects straight away.
+  await bootstrap(readProvider, ethers.ZeroAddress); startPolling();
+  if (!walletProvider) $('#guestNote').innerHTML = noWalletText();
+  else if ((await walletProvider.send('eth_accounts', [])).length) await start();
 }
-init().catch((e) => toast(e.message, true));
+init().catch((e) => toast(friendly(e), true));

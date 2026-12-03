@@ -2,7 +2,7 @@ const { ethers } = window;
 const $ = (s) => document.querySelector(s);
 const E18 = 10n ** 18n;
 // Demo parameters, read once from the contracts (they are constants there).
-let P = { feeBps: 400, capBps: 9000, ltvBps: 6000, liqBps: 7500, closeBps: 5000, bonusBps: 500, insBonusBps: 300, lenderBps: 7500, reserveBps: 2000, insBps: 500, t1: 4000, t2: 8000, r1: 1200, r2: 2400, rMax: 4800, warnBps: 7000 };
+let P = { r0: 400, feeBps: 400, capBps: 9000, ltvBps: 6000, liqBps: 7500, closeBps: 5000, bonusBps: 500, insBonusBps: 300, lenderBps: 7500, reserveBps: 2000, insBps: 500, t1: 4000, t2: 8000, r1: 1200, r2: 2400, rMax: 4800, warnBps: 7000 };
 const POS = {}; // open loans seen on chain, for the liquidation panel
 let isAdmin = false, ACCOUNTS = [];
 let NET = { chainName: 'Base Sepolia', chainId: 84532, rpcUrl: 'https://sepolia.base.org', explorer: 'https://sepolia.basescan.org' };
@@ -11,7 +11,7 @@ const META = { ctsh: { sym: 'cTSH', name: 'Receipt token', color: '#7a6bd6' }, n
   crdb: { sym: 'tCRDB', name: 'Mock CRDB share', color: '#1f9d57' }, nmb: { sym: 'tNMB', name: 'Mock NMB share', color: '#d4552b' } };
 const ABI = {
   erc20: ['function balanceOf(address) view returns (uint256)', 'function approve(address,uint256) returns (bool)', 'function allowance(address,address) view returns (uint256)'],
-  pool: ['function UTIL_TIER1_BPS() view returns (uint256)', 'function UTIL_TIER2_BPS() view returns (uint256)', 'function RATE_TIER1_BPS() view returns (uint256)', 'function RATE_TIER2_BPS() view returns (uint256)', 'function RATE_AT_CAP_BPS() view returns (uint256)',
+  pool: ['function UTIL_TIER1_BPS() view returns (uint256)', 'function UTIL_TIER2_BPS() view returns (uint256)', 'function RATE_BASE_BPS() view returns (uint256)', 'function RATE_TIER1_BPS() view returns (uint256)', 'function RATE_TIER2_BPS() view returns (uint256)', 'function RATE_AT_CAP_BPS() view returns (uint256)',
     'function MIN_LIQUIDATION_BPS() view returns (uint256)', 'function LIQUIDATION_INSURANCE_BPS() view returns (uint256)', 'function LENDER_INTEREST_BPS() view returns (uint256)', 'function RESERVE_INTEREST_BPS() view returns (uint256)', 'function INSURANCE_INTEREST_BPS() view returns (uint256)', 'function upfrontFeesCollected() view returns (uint256)', 'function cumulativeRate() view returns (uint256)', 'function lastRateUpdate() view returns (uint256)', 'function reserveBalance() view returns (uint256)', 'function insuranceBalance() view returns (uint256)', 'function insuranceLossesCovered() view returns (uint256)', 'function protocolRevenue() view returns (uint256)', 'function LIQUIDATION_BONUS_BPS() view returns (uint256)', 'function borrowRateBps() view returns (uint256)', 'function liquidate(address,address,uint256)',
     'function DEMO_BORROW_FEE_BPS() view returns (uint256)', 'function MAX_UTILIZATION_BPS() view returns (uint256)',
     'function supply(uint256)', 'function withdraw(uint256)', 'function depositCollateral(address,uint256)', 'function withdrawCollateral(address,uint256)',
@@ -22,7 +22,7 @@ const ABI = {
     'function getLoanInfo(address) view returns (uint256,uint256,uint256)',
     'function loans(address) view returns (uint256 principalOutstanding, uint256 accruedInterestOutstanding, uint256 rateSnapshot)',
     'event Supplied(address indexed lender, uint256 ntzsAmount, uint256 ctshMinted)', 'event Withdrawn(address indexed lender, uint256 ntzsAmount, uint256 ctshBurned)',
-    'event Borrowed(address indexed borrower, uint256 amount, uint256 fee)', 'event Repaid(address indexed borrower, uint256 interestPaid, uint256 principalPaid)',
+    'event Borrowed(address indexed borrower, uint256 amount, uint256 fee, uint256 rateBps)', 'event Repaid(address indexed borrower, uint256 interestPaid, uint256 principalPaid)',
     'event Liquidated(address indexed borrower, address indexed liquidator, address asset, uint256 debtRepaid, uint256 collateralSeized, uint256 collateralToInsurance)', 'event BadDebtWrittenOff(address indexed borrower, uint256 principalWrittenOff, uint256 interestForgiven, uint256 coveredByInsurance)'],
   cm: ['function LOAN_TO_VALUE_BPS() view returns (uint256)', 'function LIQUIDATION_THRESHOLD_BPS() view returns (uint256)', 'function collateralBalances(address,address) view returns (uint256)', 'function insuranceCollateral(address) view returns (uint256)',
     'event CollateralDeposited(address indexed borrower, address indexed asset, uint256 amount)', 'event CollateralWithdrawn(address indexed borrower, address indexed asset, uint256 amount)'],
@@ -72,8 +72,8 @@ async function bootstrap(runner, addr) {
   C = { pool: new ethers.Contract(A.pool, ABI.pool, runner), cm: new ethers.Contract(A.collateralManager, ABI.cm, runner),
     oracle: new ethers.Contract(A.oracle, ABI.oracle, runner), tok: (k) => new ethers.Contract(A[k], ABI.erc20, runner) };
   const v = (await Promise.all([C.pool.DEMO_BORROW_FEE_BPS(), C.pool.MAX_UTILIZATION_BPS(), C.cm.LOAN_TO_VALUE_BPS(), C.cm.LIQUIDATION_THRESHOLD_BPS(), C.pool.MIN_LIQUIDATION_BPS(), C.pool.LIQUIDATION_BONUS_BPS(),
-    C.oracle.MAX_PRICE_CHANGE_BPS(), C.pool.UTIL_TIER1_BPS(), C.pool.UTIL_TIER2_BPS(), C.pool.RATE_TIER1_BPS(), C.pool.RATE_TIER2_BPS(), C.pool.RATE_AT_CAP_BPS(), C.oracle.FREEZE_CHANGE_BPS(), C.pool.LIQUIDATION_INSURANCE_BPS(), C.pool.LENDER_INTEREST_BPS(), C.pool.RESERVE_INTEREST_BPS(), C.pool.INSURANCE_INTEREST_BPS()])).map(Number);
-  P = { ...P, feeBps: v[0], capBps: v[1], ltvBps: v[2], liqBps: v[3], closeBps: v[4], bonusBps: v[5], maxMove: v[6], t1: v[7], t2: v[8], r1: v[9], r2: v[10], rMax: v[11], freezePct: v[12] / 100, insBonusBps: v[13], lenderBps: v[14], reserveBps: v[15], insBps: v[16] };
+    C.oracle.MAX_PRICE_CHANGE_BPS(), C.pool.UTIL_TIER1_BPS(), C.pool.UTIL_TIER2_BPS(), C.pool.RATE_TIER1_BPS(), C.pool.RATE_TIER2_BPS(), C.pool.RATE_AT_CAP_BPS(), C.oracle.FREEZE_CHANGE_BPS(), C.pool.LIQUIDATION_INSURANCE_BPS(), C.pool.LENDER_INTEREST_BPS(), C.pool.RESERVE_INTEREST_BPS(), C.pool.INSURANCE_INTEREST_BPS(), C.pool.RATE_BASE_BPS().catch(() => 0n)])).map(Number); // an older deployment has no base rate: treated as 0%
+  P = { ...P, feeBps: v[0], capBps: v[1], ltvBps: v[2], liqBps: v[3], closeBps: v[4], bonusBps: v[5], maxMove: v[6], t1: v[7], t2: v[8], r1: v[9], r2: v[10], rMax: v[11], freezePct: v[12] / 100, insBonusBps: v[13], lenderBps: v[14], reserveBps: v[15], insBps: v[16], r0: v[17] };
   isAdmin = addr !== ethers.ZeroAddress && (await C.oracle.owner()).toLowerCase() === addr.toLowerCase(); // the demo admin owns the price feed
   guest = addr === ethers.ZeroAddress;
   document.body.classList.toggle('guest', guest);
@@ -116,19 +116,18 @@ async function refresh() {
     D.frozenHeld = COL.some((k) => cols[k].frozen && cols[k].dep > 0); // borrow, collateral withdrawal and liquidation are blocked while a held asset is frozen
     D.poolAvail = Math.max(0, Math.min(D.cash, D.assets * P.capBps / 1e4 - D.borrowed));
     if (isPaused() || D.halted || D.frozenHeld) D.poolAvail = 0;
-    render();
-    await renderActivity();
-    await renderPositions();
+    render(); // the dashboard is drawn now; activity and loan lists fill in behind it
+    loadSlowParts();
   } catch (e) { toast(friendly(e), true); }
 }
 
 const interestPct = () => D.rateBps / 100; // current yearly borrow rate, set by pool utilization and accrued every second
-const rateAt = (u) => (u <= P.t1 ? P.r1 * u / P.t1 : u <= P.t2 ? P.r1 + (P.r2 - P.r1) * (u - P.t1) / (P.t2 - P.t1) : u >= P.capBps ? P.rMax : P.r2 + (P.rMax - P.r2) * (u - P.t2) / (P.capBps - P.t2)); // u in bps, result in bps
+const rateAt = (u) => (u <= P.t1 ? P.r0 + (P.r1 - P.r0) * u / P.t1 : u <= P.t2 ? P.r1 + (P.r2 - P.r1) * (u - P.t1) / (P.t2 - P.t1) : u >= P.capBps ? P.rMax : P.r2 + (P.rMax - P.r2) * (u - P.t2) / (P.capBps - P.t2)); // u in bps, result in bps
 // All interest goes to lenders and accrues continuously, so supply APY = e^(utilization x borrow rate) - 1.
 const supplyApy = () => (Math.exp(D.util / 100 * D.rateBps / 1e4 * P.lenderBps / 1e4) - 1) * 100; // lenders get their share of the interest paid
 const healthOf = (col, debt) => (debt > 0 ? col * P.liqBps / 1e4 / debt : Infinity);
 const hfText = (h) => (h === Infinity ? '∞' : h.toFixed(2)), tone = (h) => (h < 1 ? 'bad' : h < P.liqBps / P.warnBps ? 'warn' : 'ok'); // warn once debt passes 70% of collateral value
-const curveText = () => `0% to ${P.r1 / 100}% as utilization rises to ${P.t1 / 100}%, ${P.r1 / 100}% to ${P.r2 / 100}% up to ${P.t2 / 100}%, ${P.r2 / 100}% to ${P.rMax / 100}% up to ${P.capBps / 100}%`;
+const curveText = () => `${P.r0 / 100}% to ${P.r1 / 100}% as utilization rises to ${P.t1 / 100}%, ${P.r1 / 100}% to ${P.r2 / 100}% up to ${P.t2 / 100}%, ${P.r2 / 100}% to ${P.rMax / 100}% up to ${P.capBps / 100}%`;
 const isPaused = () => D.util >= P.capBps / 100 - 1e-9;
 function maxFor(mode, id) {
   const c = D.cols[id];
@@ -326,6 +325,11 @@ const who = (a) => { const i = ACCOUNTS.indexOf(a.toLowerCase()); return i >= 0 
 const tokName = (addr) => { const k = COL.find((c) => A[c].toLowerCase() === addr.toLowerCase()); return k ? META[k].sym : addr.slice(0, 6); };
 // Reads pool and collateral logs in small block ranges (public RPCs limit eth_getLogs) and remembers how far it has scanned, so each refresh only reads new blocks.
 const scan = { next: null, events: [], chunk: 5000 };
+let slowRun = null;
+function loadSlowParts() { // reading the event history can take many requests, so it never holds up the dashboard, and only one run happens at a time
+  if (!slowRun) slowRun = (async () => { await renderActivity(); await renderPositions(); if (D && route.v === 'asset') renderAsset(route.id); })().catch((e) => toast(friendly(e), true)).finally(() => { slowRun = null; });
+  return slowRun;
+}
 async function scanLogs() {
   const iface = new ethers.Interface([...ABI.pool, ...ABI.cm, ...ABI.oracle].filter((x) => x.startsWith('event')));
   const latest = await provider.getBlockNumber();
@@ -346,7 +350,7 @@ async function loadActivity() {
   const rows = all.slice(0, 60).map(({ e, name }) => {
     const a = e.args, f = (v) => fmt(num(v));
     const acct = a[0], text = {
-      Supplied: () => `Supplied ${f(a[1])} nTZS`, Withdrawn: () => `Withdrew ${f(a[1])} nTZS`, Borrowed: () => `Borrowed ${f(a[1])} nTZS (fee ${f(a[2])})`,
+      Supplied: () => `Supplied ${f(a[1])} nTZS`, Withdrawn: () => `Withdrew ${f(a[1])} nTZS`, Borrowed: () => `Borrowed ${f(a[1])} nTZS (fee ${f(a[2])}${a[3] !== undefined ? `, rate ${(Number(a[3]) / 100).toFixed(2)}% a year` : ''})`,
       Repaid: () => `Repaid ${f(a[1] + a[2])} nTZS (interest ${f(a[1])}, principal ${f(a[2])})`,
       Liquidated: () => `${who(a[1])} liquidated ${who(a[0])}: repaid ${f(a[3])} nTZS of debt, took ${f(a[4])} ${tokName(a[2])} (insurance ${f(a[5])})`,
       BadDebtWrittenOff: () => `Bad debt written off against lenders: ${f(a[1])} nTZS principal (insurance covered ${f(a[3])})`,
@@ -520,7 +524,7 @@ async function init() {
     window.ethereum.on('accountsChanged', () => location.reload()); window.ethereum.on('chainChanged', () => location.reload());
   }
   $('#faucetBtn').hidden = !A.faucet; $('#faucetBtn').onclick = claimFaucet;
-  $('#netTag').textContent = 'Testnet';
+  $('#netTag').textContent = NET.chainId === 31337 ? 'Local' : 'Testnet';
   $('#themeBtn').onclick = () => { const t = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'; document.documentElement.dataset.theme = t; try { localStorage.setItem('nexafi-theme', t); } catch {} };
   $('#menuBtn').onclick = (e) => { e.stopPropagation(); $('#menu').hidden = !$('#menu').hidden; };
   window.addEventListener('hashchange', route);

@@ -1,12 +1,29 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
-import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
+import {Initializable} from "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
+import {OwnableUpgradeable} from "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
+import {UUPSUpgradeable} from "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
 
 /// @title PriceOracle
 /// @notice DEMO PRICE feed: a mock oracle where the demo admin types in the nTZS price of each share token (per 1e18 units, 18 decimals). Not a real market price.
+/// UPGRADEABLE (UUPS): this contract is used behind an ERC1967 proxy; the owner can upgrade the logic and the stored prices are kept.
 /// A single update may move an existing price by at most 50% up or down. A move of 25% or more (up or down) is accepted but FREEZES that asset: borrowing, collateral withdrawals and liquidations touching it stay blocked until the admin reviews the new price and calls `resume`.
-contract PriceOracle is Ownable {
-    constructor() Ownable(msg.sender) {}
+contract PriceOracle is Initializable, OwnableUpgradeable, UUPSUpgradeable {
+    /// @dev Locks the logic contract itself; only the proxy can be initialised.
+    /// @custom:oz-upgrades-unsafe-allow constructor
+    constructor() {
+        _disableInitializers();
+    }
+
+    /// @notice Sets up the proxy; callable once.
+    /// @param admin The demo admin, who owns the price feed and can upgrade it.
+    function initialize(address admin) external initializer {
+        __Ownable_init(admin);
+        // __UUPSUpgradeable_init();
+    }
+
+    /// @dev Only the owner may switch the proxy to new logic.
+    function _authorizeUpgrade(address) internal override onlyOwner {}
 
     /// @notice Largest move allowed in one update, as a share of the current price: 50%.
     uint256 public constant MAX_PRICE_CHANGE_BPS = 5_000;

@@ -19,5 +19,11 @@ docs/
 .env.*
 !.env.example
 
+# Local rehearsal deployment (Anvil): never published
+public/local/
+
 # Node
 node_modules/
+
+# Anvil saved chain state (local rehearsal)
+anvil-state.json

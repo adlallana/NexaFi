@@ -3,6 +3,7 @@ pragma solidity ^0.8.24;
 
 import {Test} from "forge-std/Test.sol";
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
+import {ERC1967Proxy} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
 import {MockERC20} from "../src/MockERC20.sol";
 import {CTSH} from "../src/CTSH.sol";
 import {PriceOracle} from "../src/PriceOracle.sol";
@@ -57,19 +58,29 @@ abstract contract BaseTest is Test {
     /// with the via-IR compiler the optimizer reuses repeated `block.timestamp` reads, so a second relative warp silently does nothing.
     uint256 internal currentTimestamp;
 
-    /// @notice Deploys the demo exactly like the deploy script and funds all actors.
+    /// @notice Deploys the demo exactly like the deploy script (pool, collateral manager and oracle behind UUPS proxies) and funds all actors.
     function setUp() public virtual {
         currentTimestamp = block.timestamp;
         vm.startPrank(admin);
         ntzs = new MockERC20("nTZS", "nTZS");
         crdb = new MockERC20("Mock CRDB share", "tCRDB");
         nmb = new MockERC20("Mock NMB share", "tNMB");
-        oracle = new PriceOracle();
+        oracle = PriceOracle(_proxy(address(new PriceOracle()), abi.encodeCall(PriceOracle.initialize, (admin))));
         oracle.setPrice(address(crdb), CRDB_PRICE);
         oracle.setPrice(address(nmb), NMB_PRICE);
-        collateralManager = new CollateralManager(oracle, crdb, nmb);
+        collateralManager = CollateralManager(
+            _proxy(
+                address(new CollateralManager()),
+                abi.encodeCall(CollateralManager.initialize, (admin, oracle, crdb, nmb))
+            )
+        );
         ctsh = new CTSH();
-        pool = new LendingPool(ntzs, ctsh, collateralManager);
+        pool = LendingPool(
+            _proxy(
+                address(new LendingPool()),
+                abi.encodeCall(LendingPool.initialize, (admin, ntzs, ctsh, collateralManager))
+            )
+        );
         ctsh.setMinter(address(pool));
         collateralManager.setLendingPool(address(pool));
         address[5] memory actors = [lender, secondLender, borrower, stranger, liquidator];
@@ -79,6 +90,11 @@ abstract contract BaseTest is Test {
         crdb.mint(borrower, STARTING_COLLATERAL);
         nmb.mint(borrower, STARTING_COLLATERAL);
         vm.stopPrank();
+    }
+
+    /// @notice Puts `implementation` behind an ERC1967 proxy and runs `initData` on it, exactly like the deploy script.
+    function _proxy(address implementation, bytes memory initData) internal returns (address) {
+        return address(new ERC1967Proxy(implementation, initData));
     }
 
     /// @notice Moves the chain to an absolute timestamp and keeps the test clock in sync.

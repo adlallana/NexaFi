@@ -2,7 +2,9 @@
 pragma solidity ^0.8.24;
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
-import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
+import {Initializable} from "@openzeppelin/contracts/proxy/utils/Initializable.sol";
+import {OwnableUpgradeable} from "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
+import {UUPSUpgradeable} from "@openzeppelin/contracts/proxy/utils/UUPSUpgradeable.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {CTSH} from "./CTSH.sol";
 import {CollateralManager} from "./CollateralManager.sol";
@@ -14,8 +16,9 @@ import {CollateralManager} from "./CollateralManager.sol";
 /// Protocol revenue and insurance are tracked as numbers only (no wallet receives them) and are excluded from lender assets and lendable cash. The insurance fund pays first for bad debt before lenders lose anything.
 /// Borrowing pauses for everyone when utilisation reaches 90%. Anyone can liquidate a loan whose debt exceeds 75% of its collateral value; debt left after the collateral runs out is written off against lenders. The pool's nTZS is tracked in an internal counter, never read from the token balance, so sending tokens straight to the pool cannot move the cTSH price (the donation / share-inflation attack).
 /// Borrowing, collateral withdrawals and liquidations are blocked for a borrower while any of their collateral assets is frozen by the oracle after a price move of 25% or more.
-/// The owner (the demo admin) has one power: an emergency pause that stops new supply, new borrows and new collateral deposits. Repayments, withdrawals, collateral withdrawals and liquidations always keep working.
-contract LendingPool is Ownable, ReentrancyGuard {
+/// The owner (the demo admin) has two powers: an emergency pause that stops new supply, new borrows and new collateral deposits (repayments, withdrawals, collateral withdrawals and liquidations always keep working), and upgrading the contract logic.
+/// UPGRADEABLE (UUPS): this contract is used behind an ERC1967 proxy. All balances, loans and settings live in the proxy and survive an upgrade. New state variables may only be added at the END of the storage list, never inserted or reordered.
+contract LendingPool is Initializable, OwnableUpgradeable, ReentrancyGuard, UUPSUpgradeable {
     using SafeERC20 for IERC20;
 
     /// @notice One loan per borrower.
@@ -30,7 +33,9 @@ contract LendingPool is Ownable, ReentrancyGuard {
     uint256 public constant SECONDS_PER_YEAR = 365 days;
 
     // ── Utilisation-based borrow rate (annual, simple, accrued every second) ──
-    // The rate rises in three straight-line stretches: 0% to 12% as utilisation goes from 0% to 40%, 12% to 24% from 40% to 80%, and 24% to 48% from 80% to 90%.
+    // The rate rises in three straight-line stretches: 4% to 12% as utilisation goes from 0% to 40%, 12% to 24% from 40% to 80%, and 24% to 48% from 80% to 90%.
+    /// @notice Borrow rate at 0% utilisation: 4% a year (the starting point of the curve).
+    uint256 public constant RATE_BASE_BPS = 400;
     /// @notice Utilisation where the first stretch ends: 40%.
     uint256 public constant UTIL_TIER1_BPS = 4_000;
     /// @notice Utilisation where the second stretch ends: 80%.
@@ -64,11 +69,11 @@ contract LendingPool is Ownable, ReentrancyGuard {
     uint256 public constant INSURANCE_INTEREST_BPS = 500;
 
     /// @notice The nTZS token.
-    IERC20 public immutable ntzs;
+    IERC20 public ntzs;
     /// @notice The cTSH receipt token.
-    CTSH public immutable ctsh;
-    /// @notice Holds borrower collateral.
-    CollateralManager public immutable collateralManager;
+    CTSH public ctsh;
+    /// @notice Holds borrower collateral (the collateral manager proxy).
+    CollateralManager public collateralManager;
 
     /// @notice nTZS the pool accounts for, moved only by supply, withdraw, borrow, repay and liquidate. nTZS sent to the pool any other way is ignored (and locked), which is what stops donation-based share-price inflation.
     uint256 public trackedCash;
@@ -100,7 +105,7 @@ contract LendingPool is Ownable, ReentrancyGuard {
     /// @notice Emitted when a lender is paid nTZS for cTSH.
     event Withdrawn(address indexed lender, uint256 ntzsAmount, uint256 ctshBurned);
     /// @notice Emitted on a new borrow.
-    event Borrowed(address indexed borrower, uint256 amount, uint256 fee);
+    event Borrowed(address indexed borrower, uint256 amount, uint256 fee, uint256 rateBps);
     /// @notice Emitted on a repayment.
     event Repaid(address indexed borrower, uint256 interestPaid, uint256 principalPaid);
     /// @notice Emitted when a liquidator repays part of an unhealthy loan and takes collateral.
@@ -117,15 +122,36 @@ contract LendingPool is Ownable, ReentrancyGuard {
         address indexed borrower, uint256 principalWrittenOff, uint256 interestForgiven, uint256 coveredByInsurance
     );
 
+    /// @dev Locks the logic contract itself; only the proxy can be initialised.
+    /// @custom:oz-upgrades-unsafe-allow constructor
+    constructor() {
+        _disableInitializers();
+    }
+
+    /// @notice Sets up the proxy; callable once.
+    /// @param admin The demo admin, who owns the pool (pause and upgrade).
     /// @param ntzsToken The nTZS token.
     /// @param ctshToken The cTSH receipt token (this pool must be set as its minter).
     /// @param collateralManagerContract The collateral custody contract (this pool must be set as its pool).
-    constructor(IERC20 ntzsToken, CTSH ctshToken, CollateralManager collateralManagerContract) Ownable(msg.sender) {
+    function initialize(address admin, IERC20 ntzsToken, CTSH ctshToken, CollateralManager collateralManagerContract)
+        external
+        initializer
+    {
+        require(
+            address(ntzsToken) != address(0) && address(ctshToken) != address(0)
+                && address(collateralManagerContract) != address(0),
+            "ZERO_ADDRESS"
+        );
+        __Ownable_init(admin);
+        // __UUPSUpgradeable_init();
         ntzs = ntzsToken;
         ctsh = ctshToken;
         collateralManager = collateralManagerContract;
         lastRateUpdate = block.timestamp;
     }
+
+    /// @dev Only the owner may switch the proxy to new logic.
+    function _authorizeUpgrade(address) internal override onlyOwner {}
 
     modifier whenNotPaused() {
         require(!emergencyPaused, "PAUSED");
@@ -172,9 +198,11 @@ contract LendingPool is Ownable, ReentrancyGuard {
         return assets == 0 ? 0 : totalBorrowedPrincipal * BPS / assets;
     }
 
-    /// @notice Borrow rate (bps a year) at a given utilisation: 0% to 12% up to 40%, 12% to 24% up to 80%, 24% to 48% up to 90% (and held at 48% beyond).
+    /// @notice Borrow rate (bps a year) at a given utilisation: 4% to 12% up to 40%, 12% to 24% up to 80%, 24% to 48% up to 90% (and held at 48% beyond).
     function rateAtUtilizationBps(uint256 utilization) public pure returns (uint256) {
-        if (utilization <= UTIL_TIER1_BPS) return RATE_TIER1_BPS * utilization / UTIL_TIER1_BPS;
+        if (utilization <= UTIL_TIER1_BPS) {
+            return RATE_BASE_BPS + (RATE_TIER1_BPS - RATE_BASE_BPS) * utilization / UTIL_TIER1_BPS;
+        }
         if (utilization <= UTIL_TIER2_BPS) {
             return RATE_TIER1_BPS + (RATE_TIER2_BPS - RATE_TIER1_BPS) * (utilization - UTIL_TIER1_BPS)
                 / (UTIL_TIER2_BPS - UTIL_TIER1_BPS);
@@ -294,7 +322,7 @@ contract LendingPool is Ownable, ReentrancyGuard {
         totalBorrowedPrincipal += amount;
         trackedCash -= amount - fee;
         ntzs.safeTransfer(msg.sender, amount - fee);
-        emit Borrowed(msg.sender, amount, fee);
+        emit Borrowed(msg.sender, amount, fee, borrowRateBps()); // the pool rate (bps a year) once this loan is counted
     }
 
     /// @notice Repays debt (approve first): interest first, then principal. An amount above the debt repays only the debt.

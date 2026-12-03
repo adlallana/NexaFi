@@ -3,10 +3,13 @@
   "version": "1.0.0",
   "scripts": {
     "start": "node public/server.js",
-    "setup": "forge install --no-git foundry-rs/forge-std OpenZeppelin/openzeppelin-contracts@v5.1.0 && npm install && forge build",
+    "start:local": "NEXAFI_LOCAL=1 node public/server.js",
+    "layout:save": "node scripts/storage-layout.js save",
+    "layout:check": "node scripts/storage-layout.js check",
+    "setup": "forge install --no-git foundry-rs/forge-std OpenZeppelin/openzeppelin-contracts@v5.7.0 OpenZeppelin/openzeppelin-contracts-upgradeable@v5.7.0 && npm install && forge build",
     "test": "forge test -vv"
   },
   "dependencies": {
-    "ethers": "^6.17.0"
+    "ethers": "6.13.2"
   }
 }

@@ -2,7 +2,7 @@
 src = "src"
 out = "out"
 libs = ["lib"]
-remappings = ["@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/", "forge-std/=lib/forge-std/src/"]
+remappings = ["@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/", "@openzeppelin/contracts-upgradeable/=lib/openzeppelin-contracts-upgradeable/contracts/", "forge-std/=lib/forge-std/src/"]
 solc = "0.8.24"
 via_ir = true
 optimizer = true
@@ -11,10 +11,11 @@ fs_permissions = [{ access = "read-write", path = "./public" }]
 
 [rpc_endpoints]
 base_sepolia = "https://sepolia.base.org"
+local = "http://127.0.0.1:8545"
 
 [lint]
 # Time-based interest accrual is by design. The pool and faucet are nonReentrant or trusted mocks, and the events-after-calls pattern is intended.
-exclude_lints = ["block-timestamp", "unused-return", "missing-events-access-control", "calls-loop", "reentrancy-events"]
+exclude_lints = ["block-timestamp", "unused-return", "missing-events-access-control", "calls-loop", "reentrancy-events", "reentrancy-no-eth"]
 
 [invariant]
 runs = 64

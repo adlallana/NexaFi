@@ -27,13 +27,14 @@ NexaFi is a Tanzania-focused decentralised finance (DeFi) lending prototype. Use
 | Additional liquidation insurance allocation | 3% collateral value |
 | Interest paid out | 75% lenders / 20% reserve / 5% insurance |
 
-The borrow rate changes with pool utilisation and can reach 48% per year. Interest is calculated as simple interest and accrues continuously.
+The borrow rate changes with pool utilisation: it starts at 4% per year and can reach 48%. Interest is calculated as simple interest and accrues continuously.
 
 ## Technology
 
 - Solidity `0.8.24`
 - Foundry for contracts, deployment scripts and tests
-- OpenZeppelin Contracts `5.1.0`
+- OpenZeppelin Contracts and OpenZeppelin Contracts Upgradeable `5.7.0` (both must be the same version)
+- Upgradeable contracts: the pool, collateral manager and price oracle are UUPS proxies (ERC1967)
 - JavaScript frontend using ethers.js v6
 - Base Sepolia (`84532`) deployment script
 
@@ -50,6 +51,19 @@ From the project root:
 ```bash
 npm run setup
 ```
+
+**Full step-by-step guide (local testing, first deployment, upgrades): see [GUIDE.md](GUIDE.md).**
+
+### Upgradeable contracts
+
+`LendingPool`, `CollateralManager` and `PriceOracle` are deployed as UUPS proxies. The proxy address never changes, and all balances, loans and settings stay in the proxy, so the logic can be replaced later without losing anything. `deployments.json` lists the proxy addresses (`pool`, `collateralManager`, `oracle`, which the app uses) and, for information, the logic addresses (`...Implementation`).
+
+- Only the owner (the deployer, the demo admin) can upgrade. On a real network, hand ownership to a multisig with a timelock.
+- When writing a new version, only add new state variables at the END of the existing list. Never delete, reorder or change the type of an existing one.
+- Upgrade one contract with `TARGET=pool forge script script/Upgrade.s.sol --rpc-url base_sepolia --broadcast --account nexafi-deployer` (`TARGET` is `pool`, `collateralManager` or `oracle`).
+- `CTSH` (the receipt token) and the mock tokens are not upgradeable.
+
+If the upgradeable library is missing, install it once: `forge install OpenZeppelin/openzeppelin-contracts-upgradeable@v5.7.0`.
 
 ### Deploy the contracts
 
@@ -90,7 +104,10 @@ The deployment script is included, but `public/deployments.json` holds no addres
 
 ```text
 src/       Smart contracts
-script/    Base Sepolia deployment script
+script/    Local and Base Sepolia deploy scripts, and the upgrade script
+scripts/   Storage-layout safety check for upgrades
+layouts/   Saved storage layouts (created by `npm run layout:save`)
+GUIDE.md   Step by step: test locally, deploy, upgrade
 test/      Foundry tests
 public/    Web frontend and a small preview server
 ```

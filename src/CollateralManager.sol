@@ -2,12 +2,14 @@
 pragma solidity ^0.8.24;
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
-import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
+import {Initializable} from "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
+import {OwnableUpgradeable} from "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
+import {UUPSUpgradeable} from "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
 import {PriceOracle} from "./PriceOracle.sol";
 
 /// @title CollateralManager
 /// @notice Custodies borrower collateral (mock CRDB and NMB shares only), values it with the demo price feed and applies one fixed borrow ratio and one fixed liquidation threshold.
-contract CollateralManager is Ownable {
+contract CollateralManager is Initializable, OwnableUpgradeable, UUPSUpgradeable {
     using SafeERC20 for IERC20;
 
     uint256 public constant BPS = 10_000;
@@ -16,12 +18,12 @@ contract CollateralManager is Ownable {
     /// @notice A loan becomes liquidatable once its debt exceeds 75% of its collateral value.
     uint256 public constant LIQUIDATION_THRESHOLD_BPS = 7_500;
 
-    /// @notice Demo price feed.
-    PriceOracle public immutable priceOracle;
+    /// @notice Demo price feed (the oracle proxy).
+    PriceOracle public priceOracle;
     /// @notice Mock CRDB share token.
-    IERC20 public immutable crdb;
+    IERC20 public crdb;
     /// @notice Mock NMB share token.
-    IERC20 public immutable nmb;
+    IERC20 public nmb;
     /// @notice The LendingPool, the only account allowed to lock and release collateral; set once by the demo admin.
     address public lendingPool;
     /// @notice Collateral balance by borrower then asset.
@@ -40,10 +42,20 @@ contract CollateralManager is Ownable {
         uint256 toInsurance
     );
 
+    /// @dev Locks the logic contract itself; only the proxy can be initialised.
+    /// @custom:oz-upgrades-unsafe-allow constructor
+    constructor() {
+        _disableInitializers();
+    }
+
+    /// @notice Sets up the proxy; callable once.
+    /// @param admin The demo admin, who owns this contract and can upgrade it.
     /// @param oracle Demo price feed.
     /// @param crdbToken Mock CRDB share token.
     /// @param nmbToken Mock NMB share token.
-    constructor(PriceOracle oracle, IERC20 crdbToken, IERC20 nmbToken) Ownable(msg.sender) {
+    function initialize(address admin, PriceOracle oracle, IERC20 crdbToken, IERC20 nmbToken) external initializer {
+        __Ownable_init(admin);
+        // __UUPSUpgradeable_init();
         require(
             address(oracle) != address(0) && address(crdbToken) != address(0) && address(nmbToken) != address(0),
             "ZERO_ADDRESS"
@@ -52,6 +64,9 @@ contract CollateralManager is Ownable {
         crdb = crdbToken;
         nmb = nmbToken;
     }
+
+    /// @dev Only the owner may switch the proxy to new logic.
+    function _authorizeUpgrade(address) internal override onlyOwner {}
 
     /// @notice Sets the LendingPool once; demo admin only.
     function setLendingPool(address pool) external onlyOwner {

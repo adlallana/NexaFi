@@ -137,13 +137,13 @@ contract BorrowerTest is BaseTest {
         _borrow(borrower, 1_000_000e18);
     }
 
-    /// @notice Interest builds up at the utilisation-based rate: a 10% utilised pool charges 3% a year, so 73 days cost 0.6% of the principal.
+    /// @notice Interest builds up at the utilisation-based rate: a 10% utilised pool charges 6% a year, so 73 days cost 1.2% of the principal.
     function test_Interest_AccruesAtTheDemoRate() public {
         _openShareLoan();
         _advanceTime(73 days);
-        assertEq(pool.totalDebtOf(borrower), 10_060_000e18);
-        _advanceTime(73 days);
         assertEq(pool.totalDebtOf(borrower), 10_120_000e18);
+        _advanceTime(73 days);
+        assertEq(pool.totalDebtOf(borrower), 10_240_000e18);
     }
 
     /// @notice A partial repayment pays interest first, then principal.
@@ -153,8 +153,8 @@ contract BorrowerTest is BaseTest {
         _repay(borrower, 500_000e18);
         (uint256 principal, uint256 interest,) = pool.loans(borrower);
         assertEq(interest, 0);
-        assertEq(principal, 9_560_000e18);
-        assertEq(pool.totalBorrowedPrincipal(), 9_560_000e18);
+        assertEq(principal, 9_620_000e18);
+        assertEq(pool.totalBorrowedPrincipal(), 9_620_000e18);
     }
 
     /// @notice Repaying more than the debt only takes the debt.

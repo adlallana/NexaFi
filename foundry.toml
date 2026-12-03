@@ -21,3 +21,6 @@ exclude_lints = ["block-timestamp", "unused-return", "missing-events-access-cont
 runs = 64
 depth = 50
 fail_on_revert = false
+
+[etherscan]
+base-sepolia = { key = "${ETHERSCAN_API_KEY}"}

@@ -1,0 +1,38 @@
+[
+  {
+    "label": "priceOracle",
+    "slot": "0",
+    "offset": 0,
+    "type": "t_contract(PriceOracle)"
+  },
+  {
+    "label": "crdb",
+    "slot": "1",
+    "offset": 0,
+    "type": "t_contract(IERC20)"
+  },
+  {
+    "label": "nmb",
+    "slot": "2",
+    "offset": 0,
+    "type": "t_contract(IERC20)"
+  },
+  {
+    "label": "lendingPool",
+    "slot": "3",
+    "offset": 0,
+    "type": "t_address"
+  },
+  {
+    "label": "collateralBalances",
+    "slot": "4",
+    "offset": 0,
+    "type": "t_mapping(t_address,t_mapping(t_address,t_uint256))"
+  },
+  {
+    "label": "insuranceCollateral",
+    "slot": "5",
+    "offset": 0,
+    "type": "t_mapping(t_address,t_uint256)"
+  }
+]

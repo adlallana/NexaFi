@@ -1,0 +1,92 @@
+[
+  {
+    "label": "_status",
+    "slot": "0",
+    "offset": 0,
+    "type": "t_uint256"
+  },
+  {
+    "label": "ntzs",
+    "slot": "1",
+    "offset": 0,
+    "type": "t_contract(IERC20)"
+  },
+  {
+    "label": "ctsh",
+    "slot": "2",
+    "offset": 0,
+    "type": "t_contract(CTSH)"
+  },
+  {
+    "label": "collateralManager",
+    "slot": "3",
+    "offset": 0,
+    "type": "t_contract(CollateralManager)"
+  },
+  {
+    "label": "trackedCash",
+    "slot": "4",
+    "offset": 0,
+    "type": "t_uint256"
+  },
+  {
+    "label": "emergencyPaused",
+    "slot": "5",
+    "offset": 0,
+    "type": "t_bool"
+  },
+  {
+    "label": "totalBorrowedPrincipal",
+    "slot": "6",
+    "offset": 0,
+    "type": "t_uint256"
+  },
+  {
+    "label": "upfrontFeesCollected",
+    "slot": "7",
+    "offset": 0,
+    "type": "t_uint256"
+  },
+  {
+    "label": "reserveBalance",
+    "slot": "8",
+    "offset": 0,
+    "type": "t_uint256"
+  },
+  {
+    "label": "insuranceBalance",
+    "slot": "9",
+    "offset": 0,
+    "type": "t_uint256"
+  },
+  {
+    "label": "insuranceLossesCovered",
+    "slot": "10",
+    "offset": 0,
+    "type": "t_uint256"
+  },
+  {
+    "label": "cumulativeRate",
+    "slot": "11",
+    "offset": 0,
+    "type": "t_uint256"
+  },
+  {
+    "label": "lastRateUpdate",
+    "slot": "12",
+    "offset": 0,
+    "type": "t_uint256"
+  },
+  {
+    "label": "suppliedPrincipal",
+    "slot": "13",
+    "offset": 0,
+    "type": "t_mapping(t_address,t_uint256)"
+  },
+  {
+    "label": "loans",
+    "slot": "14",
+    "offset": 0,
+    "type": "t_mapping(t_address,t_struct(Loan)_storage)"
+  }
+]

@@ -260,3 +260,17 @@ body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
  main{max-width:none!important;padding:20px 40px 40px!important}
  header{padding-left:40px!important;padding-right:40px!important}
 }
+
+/* ===== Mobile cards: asset + two values in one row, buttons at the right ===== */
+@media(max-width:640px){
+ .trow{display:grid!important;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr)!important;grid-template-areas:"asset c1 c2" "act act act"!important;gap:8px 10px!important;align-items:center;padding:12px 14px!important}
+ .trow>.asset{grid-area:asset}
+ .trow>div[data-label]:nth-child(2){grid-area:c1;text-align:right!important;font-weight:700;font-size:14px;display:block}
+ .trow>div[data-label]:nth-child(3){grid-area:c2;text-align:right!important;font-weight:700;font-size:14px;display:block}
+ .trow>div[data-label]:nth-child(2)::before,.trow>div[data-label]:nth-child(3)::before{display:none!important}
+ .trow>div[data-label]:nth-child(2)::after,.trow>div[data-label]:nth-child(3)::after{content:attr(data-label);display:block;color:var(--mute);font-size:11px;font-weight:500;margin-top:1px}
+ .trow>div[data-label]>small,.trow>div[data-label] small{display:block!important;font-size:11px}
+ .trow>.act{grid-area:act!important;display:flex!important;gap:8px;justify-content:flex-end!important;margin:0}
+ .trow>.act .btn{width:auto;padding:7px 16px}
+ .trow .asset b{font-size:14px}
+}

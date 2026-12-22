@@ -11,8 +11,8 @@ import {CollateralManager} from "./CollateralManager.sol";
 
 /// @title LendingPool
 /// @notice Demo lending pool. Lenders supply nTZS and receive cTSH; borrowers lock CRDB or NMB share tokens and borrow nTZS.
-/// The borrow rate follows pool utilisation (cheap when the pool is idle, expensive when it is tight) and accrues every second. A 4% upfront fee is charged once at origination.
-/// Interest paid by borrowers is split: 75% to lenders (it raises the cTSH price), 20% to the protocol reserve and 5% to the protocol insurance fund. The 4% upfront fee goes entirely to protocol revenue. Borrowing and accruing interest never raise the cTSH price, and unpaid interest is never counted.
+/// The borrow rate follows pool utilisation (cheap when the pool is idle, expensive when it is tight) and accrues every second. A 2% upfront fee is charged once at origination.
+/// Interest paid by borrowers is split: 75% to lenders (it raises the cTSH price), 20% to the protocol reserve and 5% to the protocol insurance fund. The 2% upfront fee goes entirely to protocol revenue. Borrowing and accruing interest never raise the cTSH price, and unpaid interest is never counted.
 /// Protocol revenue and insurance are tracked as numbers only (no wallet receives them) and are excluded from lender assets and lendable cash. The insurance fund pays first for bad debt before lenders lose anything.
 /// Borrowing pauses for everyone when utilisation reaches 90%. Anyone can liquidate a loan whose debt exceeds 75% of its collateral value; debt left after the collateral runs out is written off against lenders. The pool's nTZS is tracked in an internal counter, never read from the token balance, so sending tokens straight to the pool cannot move the cTSH price (the donation / share-inflation attack).
 /// Borrowing, collateral withdrawals and liquidations are blocked for a borrower while any of their collateral assets is frozen by the oracle after a price move of 25% or more.
@@ -21,7 +21,7 @@ import {CollateralManager} from "./CollateralManager.sol";
 contract LendingPool is Initializable, OwnableUpgradeable, ReentrancyGuard, UUPSUpgradeable {
     using SafeERC20 for IERC20;
 
-    /// @notice One loan per borrower.
+    /// @notice One loan per borrower. A new borrow is only possible once the previous loan is repaid in full.
     struct Loan {
         uint256 principalOutstanding;
         uint256 accruedInterestOutstanding;
@@ -33,22 +33,22 @@ contract LendingPool is Initializable, OwnableUpgradeable, ReentrancyGuard, UUPS
     uint256 public constant SECONDS_PER_YEAR = 365 days;
 
     // ── Utilisation-based borrow rate (annual, simple, accrued every second) ──
-    // The rate rises in three straight-line stretches: 4% to 12% as utilisation goes from 0% to 40%, 12% to 24% from 40% to 80%, and 24% to 48% from 80% to 90%.
-    /// @notice Borrow rate at 0% utilisation: 4% a year (the starting point of the curve).
-    uint256 public constant RATE_BASE_BPS = 400;
-    /// @notice Utilisation where the first stretch ends: 40%.
-    uint256 public constant UTIL_TIER1_BPS = 4_000;
-    /// @notice Utilisation where the second stretch ends: 80%.
-    uint256 public constant UTIL_TIER2_BPS = 8_000;
-    /// @notice Borrow rate at 40% utilisation: 12% a year.
-    uint256 public constant RATE_TIER1_BPS = 1_200;
-    /// @notice Borrow rate at 80% utilisation: 24% a year.
-    uint256 public constant RATE_TIER2_BPS = 2_400;
-    /// @notice Borrow rate at 90% utilisation: 48% a year.
-    uint256 public constant RATE_AT_CAP_BPS = 4_800;
+    // The rate rises in three straight-line stretches: 7% to 15% as utilisation goes from 0% to 80%, 15% to 20% from 80% to 85%, and 20% to 30% from 85% to 90%.
+    /// @notice Borrow rate at 0% utilisation: 7% a year (the starting point of the curve).
+    uint256 public constant RATE_BASE_BPS = 700;
+    /// @notice Utilisation where the first stretch ends: 80%.
+    uint256 public constant UTIL_TIER1_BPS = 8_000;
+    /// @notice Utilisation where the second stretch ends: 85%.
+    uint256 public constant UTIL_TIER2_BPS = 8_500;
+    /// @notice Borrow rate at 80% utilisation: 15% a year.
+    uint256 public constant RATE_TIER1_BPS = 1_500;
+    /// @notice Borrow rate at 85% utilisation: 20% a year.
+    uint256 public constant RATE_TIER2_BPS = 2_000;
+    /// @notice Borrow rate at 90% utilisation: 30% a year.
+    uint256 public constant RATE_AT_CAP_BPS = 3_000;
 
-    /// @notice The demo upfront fee: 4% of the loan amount, charged once at loan origination (never again).
-    uint256 public constant DEMO_BORROW_FEE_BPS = 400;
+    /// @notice The demo upfront fee: 2% of the loan amount, charged once at loan origination (never again).
+    uint256 public constant DEMO_BORROW_FEE_BPS = 200;
     /// @notice Borrowing is paused for everyone once this share of pool assets is lent out (90%), so some cash always remains for withdrawals.
     uint256 public constant MAX_UTILIZATION_BPS = 9_000;
 
@@ -109,18 +109,9 @@ contract LendingPool is Initializable, OwnableUpgradeable, ReentrancyGuard, UUPS
     /// @notice Emitted on a repayment.
     event Repaid(address indexed borrower, uint256 interestPaid, uint256 principalPaid);
     /// @notice Emitted when a liquidator repays part of an unhealthy loan and takes collateral.
-    event Liquidated(
-        address indexed borrower,
-        address indexed liquidator,
-        address asset,
-        uint256 debtRepaid,
-        uint256 collateralSeized,
-        uint256 collateralToInsurance
-    );
+    event Liquidated(address indexed borrower, address indexed liquidator, address asset, uint256 debtRepaid, uint256 collateralSeized, uint256 collateralToInsurance);
     /// @notice Emitted when debt that the collateral can no longer cover is written off against lenders.
-    event BadDebtWrittenOff(
-        address indexed borrower, uint256 principalWrittenOff, uint256 interestForgiven, uint256 coveredByInsurance
-    );
+    event BadDebtWrittenOff(address indexed borrower, uint256 principalWrittenOff, uint256 interestForgiven, uint256 coveredByInsurance);
 
     /// @dev Locks the logic contract itself; only the proxy can be initialised.
     /// @custom:oz-upgrades-unsafe-allow constructor
@@ -133,17 +124,9 @@ contract LendingPool is Initializable, OwnableUpgradeable, ReentrancyGuard, UUPS
     /// @param ntzsToken The nTZS token.
     /// @param ctshToken The cTSH receipt token (this pool must be set as its minter).
     /// @param collateralManagerContract The collateral custody contract (this pool must be set as its pool).
-    function initialize(address admin, IERC20 ntzsToken, CTSH ctshToken, CollateralManager collateralManagerContract)
-        external
-        initializer
-    {
-        require(
-            address(ntzsToken) != address(0) && address(ctshToken) != address(0)
-                && address(collateralManagerContract) != address(0),
-            "ZERO_ADDRESS"
-        );
+    function initialize(address admin, IERC20 ntzsToken, CTSH ctshToken, CollateralManager collateralManagerContract) external initializer {
+        require(address(ntzsToken) != address(0) && address(ctshToken) != address(0) && address(collateralManagerContract) != address(0), "ZERO_ADDRESS");
         __Ownable_init(admin);
-        // __UUPSUpgradeable_init();
         ntzs = ntzsToken;
         ctsh = ctshToken;
         collateralManager = collateralManagerContract;
@@ -167,24 +150,16 @@ contract LendingPool is Initializable, OwnableUpgradeable, ReentrancyGuard, UUPS
     // ───────────── Views ─────────────
 
     /// @notice nTZS the protocol holds for itself: upfront fees plus reserve plus the insurance fund. Not lender money.
-    function protocolHeld() public view returns (uint256) {
-        return upfrontFeesCollected + reserveBalance + insuranceBalance;
-    }
+    function protocolHeld() public view returns (uint256) { return upfrontFeesCollected + reserveBalance + insuranceBalance; }
 
     /// @notice Protocol revenue in nTZS: upfront fees plus the reserve's share of interest.
-    function protocolRevenue() public view returns (uint256) {
-        return upfrontFeesCollected + reserveBalance;
-    }
+    function protocolRevenue() public view returns (uint256) { return upfrontFeesCollected + reserveBalance; }
 
     /// @notice Idle nTZS available for withdrawals and new loans (pool cash minus what the protocol holds for itself).
-    function availableCash() public view returns (uint256) {
-        return trackedCash - protocolHeld();
-    }
+    function availableCash() public view returns (uint256) { return trackedCash - protocolHeld(); }
 
     /// @notice Lender-owned assets: idle cash plus principal lent out. Borrowing, accruing interest and unpaid interest never change this; only repayments (up) and bad-debt write-offs (down) do.
-    function totalPoolAssets() public view returns (uint256) {
-        return availableCash() + totalBorrowedPrincipal;
-    }
+    function totalPoolAssets() public view returns (uint256) { return availableCash() + totalBorrowedPrincipal; }
 
     /// @notice nTZS value of 1 cTSH, 1e18 scaled.
     function exchangeRate() public view returns (uint256) {
@@ -198,34 +173,22 @@ contract LendingPool is Initializable, OwnableUpgradeable, ReentrancyGuard, UUPS
         return assets == 0 ? 0 : totalBorrowedPrincipal * BPS / assets;
     }
 
-    /// @notice Borrow rate (bps a year) at a given utilisation: 4% to 12% up to 40%, 12% to 24% up to 80%, 24% to 48% up to 90% (and held at 48% beyond).
+    /// @notice Borrow rate (bps a year) at a given utilisation: 7% to 15% up to 80%, 15% to 20% up to 85%, 20% to 30% up to 90% (and held at 30% beyond).
     function rateAtUtilizationBps(uint256 utilization) public pure returns (uint256) {
-        if (utilization <= UTIL_TIER1_BPS) {
-            return RATE_BASE_BPS + (RATE_TIER1_BPS - RATE_BASE_BPS) * utilization / UTIL_TIER1_BPS;
-        }
-        if (utilization <= UTIL_TIER2_BPS) {
-            return RATE_TIER1_BPS + (RATE_TIER2_BPS - RATE_TIER1_BPS) * (utilization - UTIL_TIER1_BPS)
-                / (UTIL_TIER2_BPS - UTIL_TIER1_BPS);
-        }
+        if (utilization <= UTIL_TIER1_BPS) return RATE_BASE_BPS + (RATE_TIER1_BPS - RATE_BASE_BPS) * utilization / UTIL_TIER1_BPS;
+        if (utilization <= UTIL_TIER2_BPS) return RATE_TIER1_BPS + (RATE_TIER2_BPS - RATE_TIER1_BPS) * (utilization - UTIL_TIER1_BPS) / (UTIL_TIER2_BPS - UTIL_TIER1_BPS);
         if (utilization >= MAX_UTILIZATION_BPS) return RATE_AT_CAP_BPS;
-        return RATE_TIER2_BPS + (RATE_AT_CAP_BPS - RATE_TIER2_BPS) * (utilization - UTIL_TIER2_BPS)
-            / (MAX_UTILIZATION_BPS - UTIL_TIER2_BPS);
+        return RATE_TIER2_BPS + (RATE_AT_CAP_BPS - RATE_TIER2_BPS) * (utilization - UTIL_TIER2_BPS) / (MAX_UTILIZATION_BPS - UTIL_TIER2_BPS);
     }
 
     /// @notice True once utilisation has reached the 90% cap; all new borrows are refused until repayments or new supply bring it back down.
-    function borrowingPaused() public view returns (bool) {
-        return utilizationBps() >= MAX_UTILIZATION_BPS;
-    }
+    function borrowingPaused() public view returns (bool) { return utilizationBps() >= MAX_UTILIZATION_BPS; }
 
     /// @notice The borrow rate right now (bps a year), set by current utilisation.
-    function borrowRateBps() public view returns (uint256) {
-        return rateAtUtilizationBps(utilizationBps());
-    }
+    function borrowRateBps() public view returns (uint256) { return rateAtUtilizationBps(utilizationBps()); }
 
     /// @notice nTZS value of a lender's cTSH at the current price.
-    function suppliedBalanceOf(address lender) public view returns (uint256) {
-        return ctsh.balanceOf(lender) * exchangeRate() / 1e18;
-    }
+    function suppliedBalanceOf(address lender) public view returns (uint256) { return ctsh.balanceOf(lender) * exchangeRate() / 1e18; }
 
     /// @notice Interest a lender has earned so far: current supplied balance minus what they put in.
     function earnedInterestOf(address lender) public view returns (uint256) {
@@ -248,11 +211,7 @@ contract LendingPool is Initializable, OwnableUpgradeable, ReentrancyGuard, UUPS
     }
 
     /// @notice A borrower's debt, collateral value and borrowing limit, all in nTZS.
-    function getLoanInfo(address borrower)
-        external
-        view
-        returns (uint256 debt, uint256 collateralValue, uint256 borrowCapacity)
-    {
+    function getLoanInfo(address borrower) external view returns (uint256 debt, uint256 collateralValue, uint256 borrowCapacity) {
         debt = totalDebtOf(borrower);
         collateralValue = collateralManager.getCollateralValue(borrower);
         borrowCapacity = collateralManager.getBorrowCapacity(borrower);
@@ -306,11 +265,12 @@ contract LendingPool is Initializable, OwnableUpgradeable, ReentrancyGuard, UUPS
         require(totalDebtOf(msg.sender) <= collateralManager.getBorrowCapacity(msg.sender), "UNDERCOLLATERALISED");
     }
 
-    /// @notice Borrows `amount` nTZS against the caller's collateral; pays out `amount` minus the one-time upfront fee.
+    /// @notice Borrows `amount` nTZS against the caller's collateral; pays out `amount` minus the one-time upfront fee. Reverts while the caller still has an open loan.
     function borrow(uint256 amount) external nonReentrant whenNotPaused {
         require(amount > 0, "ZERO_AMOUNT");
         require(!borrowingPaused(), "BORROWING_PAUSED");
         require(!collateralManager.hasFrozenCollateral(msg.sender), "PRICE_FROZEN");
+        require(totalDebtOf(msg.sender) == 0, "LOAN_ALREADY_OPEN");
         require(amount <= availableCash(), "INSUFFICIENT_CASH");
         require((totalBorrowedPrincipal + amount) * BPS <= totalPoolAssets() * MAX_UTILIZATION_BPS, "UTILIZATION_CAP");
         _accrue(msg.sender);
@@ -326,14 +286,10 @@ contract LendingPool is Initializable, OwnableUpgradeable, ReentrancyGuard, UUPS
     }
 
     /// @notice Repays debt (approve first): interest first, then principal. An amount above the debt repays only the debt.
-    function repay(uint256 amount) external nonReentrant {
-        _repay(amount);
-    }
+    function repay(uint256 amount) external nonReentrant { _repay(amount); }
 
     /// @notice Repays the exact debt at execution time (approve a small buffer first), so no dust remains.
-    function repayAll() external nonReentrant {
-        _repay(type(uint256).max);
-    }
+    function repayAll() external nonReentrant { _repay(type(uint256).max); }
 
     // ───────────── Liquidation ─────────────
 
@@ -354,10 +310,7 @@ contract LendingPool is Initializable, OwnableUpgradeable, ReentrancyGuard, UUPS
     // ───────────── Internals ─────────────
 
     /// @dev All the checks a liquidation must pass; accrues interest and returns the amount to repay (the offer, capped at the debt).
-    function _checkLiquidatable(address borrower, address asset, uint256 repayAmount)
-        internal
-        returns (uint256 wanted)
-    {
+    function _checkLiquidatable(address borrower, address asset, uint256 repayAmount) internal returns (uint256 wanted) {
         require(borrower != msg.sender, "SELF_LIQUIDATION");
         require(collateralManager.isSupported(asset), "BAD_ASSET");
         require(!collateralManager.hasFrozenCollateral(borrower), "PRICE_FROZEN");
@@ -372,13 +325,7 @@ contract LendingPool is Initializable, OwnableUpgradeable, ReentrancyGuard, UUPS
     }
 
     /// @dev Takes the liquidator's nTZS, applies it to the loan, moves the collateral and writes the loan off if nothing is left to back it.
-    function _settleLiquidation(
-        address borrower,
-        address asset,
-        uint256 repayment,
-        uint256 toLiquidator,
-        uint256 toInsurance
-    ) internal {
+    function _settleLiquidation(address borrower, address asset, uint256 repayment, uint256 toLiquidator, uint256 toInsurance) internal {
         trackedCash += repayment;
         ntzs.safeTransferFrom(msg.sender, address(this), repayment);
         _applyRepayment(borrower, repayment);
@@ -388,11 +335,7 @@ contract LendingPool is Initializable, OwnableUpgradeable, ReentrancyGuard, UUPS
     }
 
     /// @dev What a liquidation pays and takes: the repayment, the collateral for the liquidator (repayment + 5%) and the collateral for the insurance fund (3%). All capped by the collateral the borrower holds, in which case the repayment shrinks to match.
-    function _liquidationAmounts(address borrower, address asset, uint256 wanted)
-        internal
-        view
-        returns (uint256 repayment, uint256 toLiquidator, uint256 toInsurance)
-    {
+    function _liquidationAmounts(address borrower, address asset, uint256 wanted) internal view returns (uint256 repayment, uint256 toLiquidator, uint256 toInsurance) {
         repayment = wanted;
         toInsurance = collateralManager.quoteAmount(asset, wanted * LIQUIDATION_INSURANCE_BPS / BPS);
         toLiquidator = collateralManager.quoteAmount(asset, wanted * (BPS + LIQUIDATION_BONUS_BPS) / BPS);
@@ -401,11 +344,7 @@ contract LendingPool is Initializable, OwnableUpgradeable, ReentrancyGuard, UUPS
     }
 
     /// @dev Everything the borrower holds, split 5/8 to the liquidator and 3/8 to insurance, and the repayment that matches it.
-    function _cappedToHeld(address asset, uint256 held)
-        internal
-        view
-        returns (uint256 repayment, uint256 toLiquidator, uint256 toInsurance)
-    {
+    function _cappedToHeld(address asset, uint256 held) internal view returns (uint256 repayment, uint256 toLiquidator, uint256 toInsurance) {
         uint256 totalBps = LIQUIDATION_BONUS_BPS + LIQUIDATION_INSURANCE_BPS;
         toInsurance = held * LIQUIDATION_INSURANCE_BPS / totalBps;
         toLiquidator = held - toInsurance;
@@ -456,10 +395,7 @@ contract LendingPool is Initializable, OwnableUpgradeable, ReentrancyGuard, UUPS
     }
 
     /// @dev Books `amount` against a loan (interest first) and reduces principal lent out. Of the interest paid, 20% goes to the protocol reserve and 5% to the insurance fund; the rest stays in the pool as lender assets. The caller has already moved the nTZS in.
-    function _applyRepayment(address borrower, uint256 amount)
-        internal
-        returns (uint256 interestPaid, uint256 principalPaid)
-    {
+    function _applyRepayment(address borrower, uint256 amount) internal returns (uint256 interestPaid, uint256 principalPaid) {
         Loan storage loan = loans[borrower];
         interestPaid = amount < loan.accruedInterestOutstanding ? amount : loan.accruedInterestOutstanding;
         principalPaid = amount - interestPaid;

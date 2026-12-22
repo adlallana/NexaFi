@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
-import {Initializable} from "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
+import {Initializable} from "@openzeppelin/contracts/proxy/utils/Initializable.sol";
 import {OwnableUpgradeable} from "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
-import {UUPSUpgradeable} from "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
+import {UUPSUpgradeable} from "@openzeppelin/contracts/proxy/utils/UUPSUpgradeable.sol";
 
 /// @title PriceOracle
 /// @notice DEMO PRICE feed: a mock oracle where the demo admin types in the nTZS price of each share token (per 1e18 units, 18 decimals). Not a real market price.
@@ -19,7 +19,6 @@ contract PriceOracle is Initializable, OwnableUpgradeable, UUPSUpgradeable {
     /// @param admin The demo admin, who owns the price feed and can upgrade it.
     function initialize(address admin) external initializer {
         __Ownable_init(admin);
-        // __UUPSUpgradeable_init();
     }
 
     /// @dev Only the owner may switch the proxy to new logic.

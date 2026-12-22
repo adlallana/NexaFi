@@ -2,9 +2,9 @@
 pragma solidity ^0.8.24;
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
-import {Initializable} from "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
+import {Initializable} from "@openzeppelin/contracts/proxy/utils/Initializable.sol";
 import {OwnableUpgradeable} from "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
-import {UUPSUpgradeable} from "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
+import {UUPSUpgradeable} from "@openzeppelin/contracts/proxy/utils/UUPSUpgradeable.sol";
 import {PriceOracle} from "./PriceOracle.sol";
 
 /// @title CollateralManager
@@ -34,13 +34,7 @@ contract CollateralManager is Initializable, OwnableUpgradeable, UUPSUpgradeable
     /// @notice Emitted when collateral is released to its owner.
     event CollateralWithdrawn(address indexed borrower, address indexed asset, uint256 amount);
     /// @notice Emitted when collateral is seized by a liquidator.
-    event CollateralSeized(
-        address indexed borrower,
-        address indexed liquidator,
-        address indexed asset,
-        uint256 toLiquidator,
-        uint256 toInsurance
-    );
+    event CollateralSeized(address indexed borrower, address indexed liquidator, address indexed asset, uint256 toLiquidator, uint256 toInsurance);
 
     /// @dev Locks the logic contract itself; only the proxy can be initialised.
     /// @custom:oz-upgrades-unsafe-allow constructor
@@ -55,11 +49,7 @@ contract CollateralManager is Initializable, OwnableUpgradeable, UUPSUpgradeable
     /// @param nmbToken Mock NMB share token.
     function initialize(address admin, PriceOracle oracle, IERC20 crdbToken, IERC20 nmbToken) external initializer {
         __Ownable_init(admin);
-        // __UUPSUpgradeable_init();
-        require(
-            address(oracle) != address(0) && address(crdbToken) != address(0) && address(nmbToken) != address(0),
-            "ZERO_ADDRESS"
-        );
+        require(address(oracle) != address(0) && address(crdbToken) != address(0) && address(nmbToken) != address(0), "ZERO_ADDRESS");
         priceOracle = oracle;
         crdb = crdbToken;
         nmb = nmbToken;
@@ -75,9 +65,9 @@ contract CollateralManager is Initializable, OwnableUpgradeable, UUPSUpgradeable
     }
 
     /// @notice True for the two accepted collateral tokens.
-    function isSupported(address asset) public view returns (bool) {
-        return asset == address(crdb) || asset == address(nmb);
-    }
+    function isSupported(address asset) public view returns (bool) { 
+        return asset == address(crdb) || asset == address(nmb); 
+        }
 
     /// @notice True if the borrower holds any collateral asset whose price is frozen after a large move.
     function hasFrozenCollateral(address borrower) public view returns (bool) {
@@ -89,9 +79,10 @@ contract CollateralManager is Initializable, OwnableUpgradeable, UUPSUpgradeable
     function depositCollateral(address borrower, address asset, uint256 amount) external {
         require(msg.sender == lendingPool, "ONLY_POOL");
         require(isSupported(asset) && amount > 0, "BAD_DEPOSIT");
+        collateralBalances[borrower][asset] += amount;
         // forge-lint: disable-next-line(arbitrary-send-erc20) -- only the LendingPool can call this, and it always passes the borrower that called it.
         IERC20(asset).safeTransferFrom(borrower, address(this), amount);
-        collateralBalances[borrower][asset] += amount;
+        
         emit CollateralDeposited(borrower, asset, amount);
     }
 
@@ -107,13 +98,7 @@ contract CollateralManager is Initializable, OwnableUpgradeable, UUPSUpgradeable
     mapping(address => uint256) public insuranceCollateral;
 
     /// @notice Hands collateral to a liquidator and sets aside the insurance share; LendingPool only, which has already checked the loan is liquidatable and collected the repayment.
-    function seizeCollateral(
-        address borrower,
-        address asset,
-        uint256 toLiquidator,
-        uint256 toInsurance,
-        address liquidator
-    ) external {
+    function seizeCollateral(address borrower, address asset, uint256 toLiquidator, uint256 toInsurance, address liquidator) external {
         require(msg.sender == lendingPool, "ONLY_POOL");
         collateralBalances[borrower][asset] -= toLiquidator + toInsurance;
         insuranceCollateral[asset] += toInsurance;
@@ -122,14 +107,10 @@ contract CollateralManager is Initializable, OwnableUpgradeable, UUPSUpgradeable
     }
 
     /// @notice Demo nTZS value of `amount` of `asset`.
-    function valueOf(address asset, uint256 amount) public view returns (uint256) {
-        return amount * priceOracle.getPrice(asset) / 1e18;
-    }
+    function valueOf(address asset, uint256 amount) public view returns (uint256) { return amount * priceOracle.getPrice(asset) / 1e18; }
 
     /// @notice Amount of `asset` worth `nTZSValue` at the demo price.
-    function quoteAmount(address asset, uint256 nTZSValue) public view returns (uint256) {
-        return nTZSValue * 1e18 / priceOracle.getPrice(asset);
-    }
+    function quoteAmount(address asset, uint256 nTZSValue) public view returns (uint256) { return nTZSValue * 1e18 / priceOracle.getPrice(asset); }
 
     /// @notice True while the borrower still has any collateral locked.
     function hasCollateral(address borrower) external view returns (bool) {
@@ -138,8 +119,7 @@ contract CollateralManager is Initializable, OwnableUpgradeable, UUPSUpgradeable
 
     /// @notice Total demo nTZS value of a borrower's collateral.
     function getCollateralValue(address borrower) public view returns (uint256 totalValue) {
-        totalValue = valueOf(address(crdb), collateralBalances[borrower][address(crdb)])
-            + valueOf(address(nmb), collateralBalances[borrower][address(nmb)]);
+        totalValue = valueOf(address(crdb), collateralBalances[borrower][address(crdb)]) + valueOf(address(nmb), collateralBalances[borrower][address(nmb)]);
     }
 
     /// @notice Debt level above which the loan can be liquidated (collateral value x liquidation threshold).

@@ -24,25 +24,16 @@ contract TestnetFaucet is Ownable {
     constructor(address initialOwner) Ownable(initialOwner) {}
 
     /// @notice Adds a token (this faucet must own it) with its per-claim amount.
-    function addToken(MockERC20 token, uint256 amount) external onlyOwner {
-        drips.push(Drip(token, amount));
-    }
+    function addToken(MockERC20 token, uint256 amount) external onlyOwner { drips.push(Drip(token, amount)); }
 
     /// @notice Mints every configured token to the caller, once per cooldown.
     function claimAll() external {
-        require(
-            lastClaimAt[msg.sender] == 0 || block.timestamp >= lastClaimAt[msg.sender] + CLAIM_COOLDOWN,
-            "FAUCET_COOLDOWN"
-        );
+        require(lastClaimAt[msg.sender] == 0 || block.timestamp >= lastClaimAt[msg.sender] + CLAIM_COOLDOWN, "FAUCET_COOLDOWN");
         lastClaimAt[msg.sender] = block.timestamp;
-        for (uint256 i; i < drips.length; i++) {
-            drips[i].token.mint(msg.sender, drips[i].amount);
-        }
+        for (uint256 i; i < drips.length; i++) drips[i].token.mint(msg.sender, drips[i].amount);
         emit Claimed(msg.sender);
     }
 
     /// @notice Number of configured tokens.
-    function dripCount() external view returns (uint256) {
-        return drips.length;
-    }
+    function dripCount() external view returns (uint256) { return drips.length; }
 }

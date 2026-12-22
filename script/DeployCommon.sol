@@ -16,7 +16,7 @@ abstract contract DeployCommon is Script {
     /// @notice Demo price of one mock CRDB share, in nTZS.
     uint256 internal constant CRDB_DEMO_PRICE = 2800e18;
     /// @notice Demo price of one mock NMB share, in nTZS.
-    uint256 internal constant NMB_DEMO_PRICE = 1780e18;
+    uint256 internal constant NMB_DEMO_PRICE = 1800e18;
     /// @notice nTZS the admin supplies to the pool so the first testers can borrow straight away.
     uint256 internal constant SEED_LIQUIDITY = 20_000_000e18;
     /// @notice nTZS a tester receives per daily faucet claim.
@@ -49,29 +49,16 @@ abstract contract DeployCommon is Script {
 
         // Price feed: logic contract, then the proxy the app talks to (the deployer becomes its owner).
         d.oracleLogic = address(new PriceOracle());
-        d.oracle =
-            PriceOracle(address(new ERC1967Proxy(d.oracleLogic, abi.encodeCall(PriceOracle.initialize, (deployer)))));
+        d.oracle = PriceOracle(address(new ERC1967Proxy(d.oracleLogic, abi.encodeCall(PriceOracle.initialize, (deployer)))));
         d.oracle.setPrice(address(d.crdb), CRDB_DEMO_PRICE);
         d.oracle.setPrice(address(d.nmb), NMB_DEMO_PRICE);
 
         d.collateralLogic = address(new CollateralManager());
-        d.collateral = CollateralManager(
-            address(
-                new ERC1967Proxy(
-                    d.collateralLogic, abi.encodeCall(CollateralManager.initialize, (deployer, d.oracle, d.crdb, d.nmb))
-                )
-            )
-        );
+        d.collateral = CollateralManager(address(new ERC1967Proxy(d.collateralLogic, abi.encodeCall(CollateralManager.initialize, (deployer, d.oracle, d.crdb, d.nmb)))));
 
         d.ctsh = new CTSH();
         d.poolLogic = address(new LendingPool());
-        d.pool = LendingPool(
-            address(
-                new ERC1967Proxy(
-                    d.poolLogic, abi.encodeCall(LendingPool.initialize, (deployer, d.ntzs, d.ctsh, d.collateral))
-                )
-            )
-        );
+        d.pool = LendingPool(address(new ERC1967Proxy(d.poolLogic, abi.encodeCall(LendingPool.initialize, (deployer, d.ntzs, d.ctsh, d.collateral)))));
         d.ctsh.setMinter(address(d.pool));
         d.collateral.setLendingPool(address(d.pool));
 
@@ -79,7 +66,7 @@ abstract contract DeployCommon is Script {
         d.ntzs.mint(deployer, SEED_LIQUIDITY);
         d.ntzs.approve(address(d.pool), SEED_LIQUIDITY);
         d.pool.supply(SEED_LIQUIDITY);
-        // Lock a sliver of cTSH forever so the pool never has an empty share supply (defence in depth on top of the pool's internal cash accounting).
+        // Park a small amount of cTSH at a dead address so the supply never returns to zero.
         d.ctsh.transfer(address(0xdEaD), 1_000);
 
         // The faucet owns the mock tokens from here on.
@@ -96,35 +83,15 @@ abstract contract DeployCommon is Script {
     function _write(Deployed memory d, string memory dir, string memory networkJson) internal {
         vm.createDir(dir, true);
         string memory tokens = string.concat(
-            '{"ntzs":"',
-            vm.toString(address(d.ntzs)),
-            '","crdb":"',
-            vm.toString(address(d.crdb)),
-            '","nmb":"',
-            vm.toString(address(d.nmb)),
-            '","ctsh":"',
-            vm.toString(address(d.ctsh)),
-            '","faucet":"',
-            vm.toString(address(d.faucet))
+            '{"ntzs":"', vm.toString(address(d.ntzs)), '","crdb":"', vm.toString(address(d.crdb)), '","nmb":"', vm.toString(address(d.nmb)),
+            '","ctsh":"', vm.toString(address(d.ctsh)), '","faucet":"', vm.toString(address(d.faucet))
         );
         string memory core = string.concat(
-            '","oracle":"',
-            vm.toString(address(d.oracle)),
-            '","collateralManager":"',
-            vm.toString(address(d.collateral)),
-            '","pool":"',
-            vm.toString(address(d.pool))
+            '","oracle":"', vm.toString(address(d.oracle)), '","collateralManager":"', vm.toString(address(d.collateral)), '","pool":"', vm.toString(address(d.pool))
         );
         string memory logic = string.concat(
-            '","oracleImplementation":"',
-            vm.toString(d.oracleLogic),
-            '","collateralManagerImplementation":"',
-            vm.toString(d.collateralLogic),
-            '","poolImplementation":"',
-            vm.toString(d.poolLogic),
-            '","deploymentBlock":"',
-            vm.toString(block.number),
-            '"}'
+            '","oracleImplementation":"', vm.toString(d.oracleLogic), '","collateralManagerImplementation":"', vm.toString(d.collateralLogic),
+            '","poolImplementation":"', vm.toString(d.poolLogic), '","deploymentBlock":"', vm.toString(block.number), '"}'
         );
         vm.writeFile(string.concat(dir, "/deployments.json"), string.concat(tokens, core, logic));
         if (bytes(networkJson).length > 0) vm.writeFile(string.concat(dir, "/network.json"), networkJson);

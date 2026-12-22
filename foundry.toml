@@ -15,12 +15,9 @@ local = "http://127.0.0.1:8545"
 
 [lint]
 # Time-based interest accrual is by design. The pool and faucet are nonReentrant or trusted mocks, and the events-after-calls pattern is intended.
-exclude_lints = ["block-timestamp", "unused-return", "missing-events-access-control", "calls-loop", "reentrancy-events", "reentrancy-no-eth"]
+exclude_lints = ["block-timestamp", "unused-return", "missing-events-access-control", "calls-loop", "reentrancy-events"]
 
 [invariant]
 runs = 64
 depth = 50
 fail_on_revert = false
-
-[etherscan]
-base-sepolia = { key = "${ETHERSCAN_API_KEY}"}

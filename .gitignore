@@ -10,7 +10,6 @@ out/
 !/broadcast
 /broadcast/*/31337/
 /broadcast/**/dry-run/
-/public/local/
 
 # Docs
 docs/
@@ -28,23 +27,3 @@ node_modules/
 
 # Anvil saved chain state (local rehearsal)
 anvil-state.json
-
-# Secrets
-.env
-.env.*
-secrets.yaml
-
-# Build and dependencies
-out/
-cache/
-node_modules/
-
-# Local chain state and logs
-anvil-state.json
-broadcast/*/31337/
-broadcast/**/dry-run/
-*.log
-
-# OS and editor
-.DS_Store
-Thumbs.db

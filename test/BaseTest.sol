@@ -68,25 +68,13 @@ abstract contract BaseTest is Test {
         oracle = PriceOracle(_proxy(address(new PriceOracle()), abi.encodeCall(PriceOracle.initialize, (admin))));
         oracle.setPrice(address(crdb), CRDB_PRICE);
         oracle.setPrice(address(nmb), NMB_PRICE);
-        collateralManager = CollateralManager(
-            _proxy(
-                address(new CollateralManager()),
-                abi.encodeCall(CollateralManager.initialize, (admin, oracle, crdb, nmb))
-            )
-        );
+        collateralManager = CollateralManager(_proxy(address(new CollateralManager()), abi.encodeCall(CollateralManager.initialize, (admin, oracle, crdb, nmb))));
         ctsh = new CTSH();
-        pool = LendingPool(
-            _proxy(
-                address(new LendingPool()),
-                abi.encodeCall(LendingPool.initialize, (admin, ntzs, ctsh, collateralManager))
-            )
-        );
+        pool = LendingPool(_proxy(address(new LendingPool()), abi.encodeCall(LendingPool.initialize, (admin, ntzs, ctsh, collateralManager))));
         ctsh.setMinter(address(pool));
         collateralManager.setLendingPool(address(pool));
         address[5] memory actors = [lender, secondLender, borrower, stranger, liquidator];
-        for (uint256 i; i < actors.length; i++) {
-            ntzs.mint(actors[i], STARTING_NTZS);
-        }
+        for (uint256 i; i < actors.length; i++) ntzs.mint(actors[i], STARTING_NTZS);
         crdb.mint(borrower, STARTING_COLLATERAL);
         nmb.mint(borrower, STARTING_COLLATERAL);
         vm.stopPrank();

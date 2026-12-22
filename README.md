@@ -22,18 +22,19 @@ NexaFi is a Tanzania-focused decentralised finance (DeFi) lending prototype. Use
 | Early warning in dashboard | 70% of collateral value |
 | Liquidation threshold | Debt above 75% of collateral value |
 | Borrowing pause | 90% pool utilisation |
-| Origination fee | 4% of the amount borrowed |
+| Origination fee | 2% of the amount borrowed |
+| Open loans | One per user; repay in full before borrowing again |
 | Liquidator bonus | 5% collateral value |
 | Additional liquidation insurance allocation | 3% collateral value |
 | Interest paid out | 75% lenders / 20% reserve / 5% insurance |
 
-The borrow rate changes with pool utilisation: it starts at 4% per year and can reach 48%. Interest is calculated as simple interest and accrues continuously.
+The borrow rate changes with pool utilisation: it starts at 7% per year, reaches 15% at 80% utilisation, 20% at 85% and 30% at 90%. Interest is calculated as simple interest and accrues continuously.
 
 ## Technology
 
 - Solidity `0.8.24`
 - Foundry for contracts, deployment scripts and tests
-- OpenZeppelin Contracts and OpenZeppelin Contracts Upgradeable `5.7.0` (both must be the same version)
+- OpenZeppelin Contracts `5.7.0` plus OpenZeppelin Contracts Upgradeable `5.7.0` (the same version, used for `OwnableUpgradeable`)
 - Upgradeable contracts: the pool, collateral manager and price oracle are UUPS proxies (ERC1967)
 - JavaScript frontend using ethers.js v6
 - Base Sepolia (`84532`) deployment script

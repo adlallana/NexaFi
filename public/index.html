@@ -1,71 +1,176 @@
-<!doctype html><html lang="en" data-theme="dark"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="color-scheme" content="dark light">
-<title>NexaFi</title>
-<script>try{var t=localStorage.getItem('nexafi-theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');document.documentElement.dataset.theme=t}catch(e){}</script>
-<link rel="stylesheet" href="style.css"></head><body>
-<header>
-  <div class="logo"><i></i>NexaFi</div>
-  <nav id="nav"><a href="#/" id="navDash">Dashboard</a><a href="#/markets" id="navMarkets">Markets</a><a href="#/admin" id="navAdmin" hidden>Admin</a></nav>
-  <span class="spacer"></span>
-  <span class="net"><i></i><span id="netBadge"></span><span class="pill" id="netTag"></span></span>
-  <span class="pill active" id="rolePill" hidden>Admin</span>
-  <span class="pill" id="walletPill" hidden></span>
-  <button class="btn" id="connectBtn" hidden>Connect wallet</button>
-  <button class="btn ghost" id="faucetBtn" hidden>Get test tokens</button>
-  <button class="iconbtn" id="themeBtn" aria-label="Switch light or dark theme" title="Switch theme"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.5a6.5 6.5 0 0 1 0 13z" fill="currentColor"/></svg></button>
-  <span class="menuwrap"><button class="iconbtn" id="menuBtn" aria-label="More" aria-haspopup="true">⋯</button>
-    <div class="menu" id="menu" hidden><button id="helpBtn">How to test</button><button id="contractsBtn">Contracts</button><a id="feedbackLink" href="#" target="_blank" rel="noopener" hidden>Feedback</a></div></span>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#063c27"><title>NexaFi — Lend. Borrow. Grow.</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script src="vendor/ethers.umd.min.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body><div id="toast" class="toast" role="status"></div>
+  <section id="landing">
+<nav class="nav" aria-label="Main"><div class="wrap">
+ <a class="brand" href="#lp-top"><svg viewBox="0 0 40 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"><path d="M20 2 7 20h8L4 33h12L9 43h22L24 33h12L25 20h8z"/><path d="M20 27v18"/></svg>NexaFi</a>
+ <div class="links"><a href="#lp-how">How it works</a><a href="#lp-rates">Rates</a><a href="#lp-markets">Markets</a><a href="#lp-faq">FAQ</a></div>
+ <span class="net"><i></i>Base Sepolia testnet</span>
+ <button class="btn primary sm" data-connect style="margin-left:0">Connect wallet</button>
+</div></nav>
+
+<header class="hero" id="lp-top">
+ <svg class="land" viewBox="0 0 1440 400" preserveAspectRatio="none" aria-hidden="true"><path d="M0 400V250l180-90 170 80 220-140 250 150 200-110 230 120 190-70v210z" fill="#2c6b48" opacity=".55"/><path d="M0 400V310l200-60 200 50 260-80 240 70 220-50 320 60v100z" fill="#0b3a26" opacity=".8"/></svg>
+ <div class="wrap">
+  <div>
+   <span class="eyebrow">Lending for Tanzanian shillings</span>
+   <h1>Borrow TZS against the shares you <em>already own.</em></h1>
+   <p class="lead">NexaFi is a lending pool on Base. Lenders earn interest on TZS. Borrowers deposit tokenised bank shares as collateral and get cash without selling their investments.</p>
+   <div class="cta"><button class="btn primary" data-connect>Connect wallet</button><a class="btn ghost" href="#lp-how">See how it works</a></div>
+   <div class="proof">
+    <span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 10 4 4 8-9"/></svg>Rates set by pool utilisation</span>
+    <span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 10 4 4 8-9"/></svg>2% one-time fee</span>
+    <span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 10 4 4 8-9"/></svg>Repay any time</span>
+   </div>
+  </div>
+  <div style="position:relative">
+   <div class="pcard" aria-label="Example loan overview">
+    <div class="head"><b>Your Loan</b><span class="tag">Example</span></div>
+    <div class="pbody">
+     <div class="ring"><div><b>2.19</b><small>Health factor</small></div></div>
+     <div class="kv"><p>Loan amount<b>1,000,000 TZS</b></p><p>Collateral value<b>2,924,000 TZS</b></p></div>
+    </div>
+    <div class="note">↗ 54% safety buffer before liquidation</div>
+    <div class="mini"><div>Borrow rate<b>7.76% APR</b></div><div>Upfront fee<b>2%, once</b></div></div>
+   </div>
+   <div class="float">Lender share of interest<b>75%</b></div>
+  </div>
+ </div>
 </header>
-<main>
-  <div class="banner warn" id="pauseBanner" hidden><b>PAUSED</b><span>New supply, deposits and borrowing are paused by the admin. Repay and withdraw still work.</span></div>
-  <div class="banner warn" id="freezeBanner" hidden><b>FROZEN</b><span id="freezeText"></span></div>
-  <div id="howtoSrc" hidden><ol>
-      <li><b>Lend.</b> Supply nTZS. Watch the supply APY, pool utilization and the cTSH price. The price only rises when borrowers repay.</li>
-      <li><b>Borrow.</b> Deposit tCRDB or tNMB, then borrow up to 60% of its value. You receive the amount minus the 4% upfront fee. Check the rate, health factor and Net APY.</li>
-      <li><b>Repay.</b> Repay in part, then in full (Max). Lenders then see the cTSH price and their earned interest go up.</li>
-      <li><b>Liquidate.</b> Borrow close to your limit. Ask the admin to lower a price (one update can move at most 50%) until the loan's health factor is below 1.0. A move of 25% or more freezes that asset (no borrowing, collateral withdrawal or liquidation) until the admin resumes it, so expect to wait for that. From a different account, press <i>Liquidate</i> in "Open loans". The table shows your estimated profit.</li>
-      <li><b>Pause.</b> Push pool utilization to 90% with several borrowers: new borrowing stops until repayments or new supply bring it down.</li>
-    </ol></div>
 
-  <section id="viewDash" class="view">
-    <h1>Dashboard</h1>
-    <p class="pnote" id="guestNote" hidden></p>
-    <div class="kpis">
-      <div><span>Net worth</span><b id="netWorth"></b></div>
-      <div><span>Net APY</span><b id="netApy"></b></div>
-      <div><span>Health factor</span><b id="hf"></b><button class="link" id="riskBtn">Risk details</button></div>
-    </div>
-    <div id="riskAlert"></div>
-    <div class="grid2">
-      <div class="stack"><div class="panel" id="yourSupplies"></div><div class="panel" id="toSupply"></div><div class="panel" id="colAssets"></div></div>
-      <div class="stack"><div class="panel" id="yourBorrows"></div><div class="panel" id="toBorrow"></div><div class="panel" id="yourCollateral"></div><div class="panel" id="debtDetails" hidden></div></div>
-    </div>
-    <div class="panel" id="riskPanel"></div>
-    <div class="panel" id="activityPanel"><h2>Your activity</h2><div id="myActivity" class="scroll"></div></div>
-    <div class="panel" id="liqPanel"></div>
+<div class="stats"><div class="wrap">
+ <div class="grid">
+  <div class="stat"><small>Total value locked</small><b id="landTvl">—</b><span>Across the lending pool</span></div>
+  <div class="stat"><small>Total borrowed</small><b id="landBorrowed">—</b><span>Open loans</span></div>
+  <div class="stat"><small>Utilisation</small><b id="landUtil">—</b><span>Borrowing pauses at 90%</span></div>
+  <div class="stat"><small>Borrow rate</small><b id="landRate">—</b><span>Variable, per year</span></div>
+ </div>
+ <p class="sample" id="landNote">Loading live figures from Base Sepolia…</p>
+</div></div>
+
+<section class="s" id="lp-how"><div class="wrap">
+ <div class="sh"><span class="eyebrow">How it works</span><h2>Three steps from shares to cash.</h2><p>Everything happens in your own wallet. NexaFi never holds your keys.</p></div>
+ <div class="steps">
+  <div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"/></svg></div><span class="step-n">Step 1</span><h3>Deposit collateral</h3><p>Add tokenised CRDB or NMB shares. Your health factor appears as soon as the deposit confirms.</p></div>
+  <div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h18v10H3zM3 11h18M7 15h3"/></svg></div><span class="step-n">Step 2</span><h3>Borrow TZS</h3><p>Borrow up to 60% of your collateral value. The interest rate follows how much of the pool is in use.</p></div>
+  <div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 12 5 5 9-10"/></svg></div><span class="step-n">Step 3</span><h3>Repay and withdraw</h3><p>Repay in part or in full whenever you like. Once the loan is closed, withdraw your shares.</p></div>
+ </div>
+ <div class="two">
+  <div class="card"><span class="eyebrow" style="color:#5a1fc2">For borrowers</span><h3>Keep your investments.</h3><ul>
+   <li><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 10 4 4 8-9"/></svg>One loan per wallet, one clear health factor</li>
+   <li><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 10 4 4 8-9"/></svg>Liquidation only below a health factor of 1.00</li>
+   <li><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 10 4 4 8-9"/></svg>One 2% fee at borrowing, then only interest</li></ul></div>
+  <div class="card dark"><span class="eyebrow">For lenders</span><h3>Earn on idle TZS.</h3><ul>
+   <li><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 10 4 4 8-9"/></svg>75% of borrower interest goes to lenders</li>
+   <li><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 10 4 4 8-9"/></svg>Your cTSH receipt token grows in value</li>
+   <li><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 10 4 4 8-9"/></svg>Withdraw whenever the pool has free cash</li></ul></div>
+ </div>
+</div></section>
+
+<section class="s" id="lp-markets"><div class="wrap">
+ <div class="sh"><span class="eyebrow">Markets</span><h2>One borrowable asset, two kinds of collateral.</h2></div>
+ <div class="table"><div class="tscroll"><table>
+  <thead><tr><th>Asset</th><th>Role</th><th>Supply APY</th><th>Borrow rate</th><th>Available</th></tr></thead>
+  <tbody>
+   <tr><td><div class="asset"><span class="coin c1">T</span>TZS</div></td><td><span class="pill p">Lend and borrow</span></td><td id="landSupplyApy">—</td><td id="landBorrowRate">—</td><td id="landAvail">—</td></tr>
+   <tr><td><div class="asset"><span class="coin c2">C</span>tCRDB</div></td><td><span class="pill">Collateral</span></td><td>n/a</td><td>n/a</td><td>Up to 60% LTV</td></tr>
+   <tr><td><div class="asset"><span class="coin c3">N</span>tNMB</div></td><td><span class="pill">Collateral</span></td><td>n/a</td><td>n/a</td><td>Up to 60% LTV</td></tr>
+  </tbody></table></div></div>
+</div></section>
+<section class="s" id="lp-rates"><div class="wrap">
+ <div class="sh"><span class="eyebrow">Rates</span><h2>A rate that moves with demand.</h2><p>Borrowing stays cheap while the pool is quiet and gets more expensive as it fills up. That keeps cash available for lenders to withdraw.</p></div>
+ <div class="rates">
+  <div class="card chart">
+   <h3>Borrow rate by pool utilisation</h3><div class="sub">Annual rate, variable. Borrowing pauses at 90%.</div>
+   <svg viewBox="0 0 600 300" role="img" aria-label="Borrow rate rises from 7 percent at zero utilisation to 15 percent at 80, 20 at 85 and 30 at 90 percent">
+    <defs><linearGradient id="fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7927ed" stop-opacity=".28"/><stop offset="1" stop-color="#7927ed" stop-opacity="0"/></linearGradient></defs>
+    <g stroke="#17251c" stroke-opacity=".1"><line x1="56" x2="580" y1="30" y2="30"/><line x1="56" x2="580" y1="82" y2="82"/><line x1="56" x2="580" y1="134" y2="134"/><line x1="56" x2="580" y1="186" y2="186"/><line x1="56" x2="580" y1="238" y2="238"/></g>
+    <g font-size="11" fill="#5d6b61" font-family="DM Sans,sans-serif"><text x="46" y="242" text-anchor="end">0%</text><text x="46" y="190" text-anchor="end">10%</text><text x="46" y="138" text-anchor="end">20%</text><text x="46" y="86" text-anchor="end">30%</text><text x="46" y="34" text-anchor="end">40%</text>
+     <text x="56" y="262" text-anchor="middle">0%</text><text x="187" y="262" text-anchor="middle">25%</text><text x="318" y="262" text-anchor="middle">50%</text><text x="449" y="262" text-anchor="middle">75%</text><text x="580" y="262" text-anchor="middle">100%</text>
+     <text x="318" y="286" text-anchor="middle">Pool utilisation</text></g>
+    <rect x="527.6" y="30" width="52.4" height="208" fill="#d9534f" fill-opacity=".08"/>
+    <path d="M56 201.6 L475 160.4 L501.2 134.4 L527.4 82.4" fill="none" stroke="#7927ed" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M56 201.6 L475 160.4 L501.2 134.4 L527.4 82.4 L527.4 238 L56 238Z" fill="url(#fill)"/>
+    <g fill="#fff" stroke="#7927ed" stroke-width="2.5"><circle cx="56" cy="201.6" r="5"/><circle cx="475.2" cy="160.4" r="5"/><circle cx="501.4" cy="134.4" r="5"/><circle cx="527.6" cy="82.4" r="5"/></g>
+    <g font-size="12" font-weight="700" fill="#17251c" font-family="DM Sans,sans-serif"><text x="64" y="192">7%</text><text x="440" y="150">15%</text><text x="466" y="124">20%</text><text x="493" y="72">30%</text></g>
+    <text x="556" y="220" font-size="10" fill="#a12a2a" text-anchor="middle" font-family="DM Sans,sans-serif">paused</text>
+   </svg>
+  </div>
+  <div class="card terms"><h3 style="font-size:20px;margin:0">Key terms</h3>
+   <dl><div><dt>Maximum loan to value</dt><dd>60%</dd></div><div><dt>Liquidation threshold</dt><dd>75%</dd></div><div><dt>Upfront fee</dt><dd>2%, charged once</dd></div><div><dt>Open loans</dt><dd>One per wallet</dd></div></dl>
+  </div>
+ </div>
+</div></section>
+
+
+<section class="s" id="lp-faq"><div class="wrap">
+ <div class="sh"><span class="eyebrow">FAQ</span><h2>Questions people ask first.</h2></div>
+ <div class="faq">
+  <details><summary>Is this live with real money?</summary><p>No. NexaFi runs on the Base Sepolia test network. Tokens, prices and balances are for demonstration and have no real value.</p></details>
+  <details><summary>What happens if my collateral falls in value?</summary><p>Your health factor drops. Below 1.00 anyone can repay part of your debt and receive collateral worth slightly more. Repay or add collateral before then.</p></details>
+  <details><summary>Why can I only have one loan?</summary><p>Each wallet has a single loan with one health factor. To borrow again, repay the current loan in full.</p></details>
+  <details><summary>How is the borrow rate decided?</summary><p>By how much of the pool is borrowed. At 0% use it is 7%. It reaches 15% at 80%, 20% at 85% and 30% at 90%, where new borrowing pauses.</p></details>
+  <details><summary>Which wallet do I need?</summary><p>Any EVM wallet such as MetaMask, set to Base Sepolia. The site offers to switch the network for you.</p></details>
+ </div>
+</div></section>
+
+<div class="final"><div class="wrap">
+ <h2>Put your shares to work without selling them.</h2>
+ <p>Connect a wallet to open your dashboard. No account, no paperwork.</p>
+ <button class="btn primary" data-connect>Connect wallet</button>
+</div></div>
+
+<footer>
+ <div class="wrap">
+  <div><a class="brand" href="#lp-top" style="margin:0"><svg viewBox="0 0 40 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"><path d="M20 2 7 20h8L4 33h12L9 43h22L24 33h12L25 20h8z"/><path d="M20 27v18"/></svg>NexaFi</a><p>Lending for Tanzanian shillings, secured by tokenised shares.</p></div>
+  <div><h4>Product</h4><a href="#lp-how">How it works</a><a href="#lp-rates">Rates</a><a href="#lp-markets">Markets</a></div>
+  <div><h4>Learn</h4><a href="#lp-faq">FAQ</a></div>
+  <div><h4>Network</h4><a href="#lp-top">Base Sepolia</a><a href="#lp-top" id="landExplorer" target="_blank" rel="noopener">Block explorer</a></div>
+ </div>
+ <div class="legal"><div class="wrap">NexaFi is a testnet demonstration. Tokenised collateral and prices are test representations and are not live market feeds or custody attestations. Nothing here is financial advice.</div></div>
+</footer>
   </section>
-
-  <section id="viewMarkets" class="view" hidden>
-    <h1>Markets</h1>
-    <div class="kpis"><div><span>Total supplied</span><b id="tvl"></b></div><div><span>Total borrowed</span><b id="borrowed"></b></div><div><span>Available liquidity</span><b id="liquidity"></b></div></div>
-    <div class="panel" id="mktBorrow"></div>
-    <div class="panel" id="mktCol"></div>
-  </section>
-
-  <section id="viewAsset" class="view" hidden></section>
-
-  <section id="viewAdmin" class="view" hidden>
-    <h1>Admin</h1>
-    <div class="panel"><h2>Prices</h2><p class="pnote" id="priceInfo"></p>
-      <div id="freezeBox" style="padding:0 20px"></div>
-      <div class="form"><select id="priceAsset"></select><input id="priceVal" type="number" placeholder="New demo price in nTZS"><button class="btn" id="priceBtn">Set demo price</button></div></div>
-    <div class="panel"><h2>Pause</h2><p class="pnote" id="pauseInfo"></p>
-      <div class="form"><button class="btn" id="pauseBtn">Pause</button></div></div>
-    <div class="panel" id="protocolPanel"></div>
-    <details class="panel"><summary>Loan terms</summary><div class="info" id="termsBox" style="margin:0 20px 16px"></div></details>
-    <div class="panel"><h2>All user activity</h2><div id="allActivity" class="scroll"></div></div>
-    <div class="panel" id="liqPanelAdmin"></div>
-  </section>
-</main>
-<div id="overlay" hidden><div class="modal" id="modal" role="dialog" aria-modal="true"></div></div><div id="toast"></div>
-<script src="vendor/ethers.umd.min.js"></script><script src="app.js"></script></body></html>
+  <div id="appShell" class="app-shell" hidden>
+    <aside class="sidebar"><a class="brand side-brand" href="#dashboard"><span class="brand-mark"><svg viewBox="0 0 40 48" aria-hidden="true"><path d="M20 2 7 20h8L4 33h12L9 43h22L24 33h12L25 20h8z" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/><path d="M20 27v18" stroke="currentColor" stroke-width="2.5"/></svg></span><span>NexaFi</span></a>
+      <nav class="side-nav">
+        <a href="#admin" data-route="admin" id="adminNav" hidden><i>⚙</i>Admin</a><a href="#assets" data-route="assets" id="assetsNav" hidden><i>◈</i>Assets</a>
+        <a href="#dashboard" data-route="dashboard" class="active"><i>⌂</i>Dashboard</a><a href="#markets" data-route="markets"><i>▥</i>Markets</a><a href="#supply" data-route="supply"><i>⇧</i>Supply</a><a href="#borrow" data-route="borrow"><i>⇩</i>Borrow</a><a href="#wallet" data-route="wallet"><i>▣</i>My Wallet</a><a href="#history" data-route="history"><i>◴</i>Transaction History</a><a href="#liquidations" data-route="liquidations" id="liqNav" hidden><i>⚡</i>Liquidations<span class="nav-badge" id="liqBadge"></span></a><a href="#allhistory" data-route="allhistory" id="allHistNav" hidden><i>◴</i>Transaction History</a>
+        <div class="nav-divider"></div><a href="#settings" data-route="settings"><i>☷</i>Settings</a>
+      </nav>
+      <div class="sidebar-promo"><div class="sprout">🌱</div><h3>Grow Your<br>Financial Freedom<br>with NexaFi</h3><a href="#markets">Learn More →</a></div>
+      <div class="connection-card"><span class="online-dot"></span><span id="connectionText">Not connected</span><small id="sideAddress">Connect a wallet to begin</small></div>
+    </aside>
+    <main class="main-area"><div id="adminAlert"></div>
+      <header class="topbar"><button class="mobile-menu" id="mobileMenu" aria-label="Open navigation">☰</button><div class="searchbox"><span>⌕</span><input id="globalSearch" placeholder="Search assets, actions..."></div><div class="top-actions"><span class="network-pill" id="networkLabel">Base Sepolia</span><button class="wallet-pill" id="walletButton" data-connect><span class="wallet-icon">▣</span><span id="walletAddress">Connect Wallet</span><span>⌄</span></button></div></header>
+      <div class="page-wrap">
+        <section id="page-dashboard" class="page active">
+          <div class="welcome-banner"><div><span class="eyebrow">YOUR FINANCIAL JOURNEY</span><h1>Welcome back!</h1><p>Your lending journey continues here.</p></div><div class="banner-mountains"></div></div>
+          <div class="metric-grid four"><article class="metric-card"><div class="metric-label">Total Value Locked <span>▤</span></div><strong id="metricTvl">—</strong><small>Across the lending pool</small></article><article class="metric-card"><div class="metric-label">Available Liquidity <span>♢</span></div><strong id="metricLiquidity">—</strong><small>Available to borrow</small></article><article class="metric-card"><div class="metric-label">Your Supplied Balance <span>▣</span></div><strong id="metricSupplied">—</strong><small id="metricEarned">Connect wallet to view</small></article><article class="metric-card"><div class="metric-label">Health Factor <span>◉</span></div><strong id="metricHealth">—</strong><small id="healthStatus">Your borrowing safety</small></article></div>
+          <div class="dashboard-grid top-pair"><article class="panel portfolio-panel"><div class="panel-head"><h2>Your Portfolio</h2><a href="#wallet">View details →</a></div><div class="portfolio-body"><div class="donut" id="portfolioDonut"><div><b id="portfolioValue">—</b><small>Total Value</small></div></div><div class="portfolio-legend"><p><i class="purple-dot"></i>Supplied <b id="portfolioSupplied">—</b></p><p><i class="pale-dot"></i>Borrowed <b id="portfolioBorrowed">—</b></p></div></div><div class="portfolio-health"><span>Health Factor</span><b id="portfolioHealth">—</b><em id="portfolioSafe">Connect wallet</em></div><div class="healthy-note">ⓘ Your position is healthy. Keep an eye on market conditions.</div></article><article class="panel loan-panel" id="loanPanel"></article></div>
+          <div class="dashboard-grid"><article class="panel market-panel"><div class="panel-head"><h2>Market Overview</h2><a href="#markets">View all →</a></div><div class="tabs"><button class="tab active" data-market-filter="all">All</button><button class="tab" data-market-filter="crdb">tCRDB</button><button class="tab" data-market-filter="nmb">tNMB</button></div><div class="table-wrap"><table><thead><tr><th>Asset</th><th>Supply APY</th><th>Borrow APY</th><th>Liquidity</th><th></th></tr></thead><tbody id="marketPreview"></tbody></table></div></article>
+            
+          </div>
+          <div class="dashboard-grid lower-grid"><article class="promo-panel"><div><span class="eyebrow">MAKE YOUR ASSETS WORK</span><h2>Maximize<br>Your Investments</h2><p>Lend, borrow and grow<br>with NexaFi</p><a href="#supply" class="btn primary">Get Started →</a></div><div class="promo-coins">◉<br>◉◉</div></article><article class="panel protocol-panel"><div class="panel-head"><h2>Protocol Stats</h2><a href="#markets">View more →</a></div><div class="rings"><div><b id="supplyRatio">—</b><small>Supply Ratio</small></div><div><b id="borrowRatio">—</b><small>Borrow Ratio</small></div><div><b id="utilization">—</b><small>Utilization</small></div></div></article></div>
+        </section>
+        <section id="page-markets" class="page"><div class="page-title"><div><span class="eyebrow">EXPLORE THE PROTOCOL</span><h1>Markets</h1><p>Explore lending markets and rates.</p></div><input class="search-input" id="marketSearch" placeholder="⌕  Search assets..."></div><article class="panel"><div class="panel-head"><h2>Available Markets</h2><span class="muted" id="marketNetwork">Base Sepolia</span></div><div id="marketsTable" class="table-wrap"></div></article></section>
+        <section id="page-supply" class="page"><div class="page-title"><div><span class="eyebrow">EARN ON YOUR ASSETS</span><h1>Supply</h1><p>Deposit TZS and earn yield.</p></div><div class="balance-chip">Wallet Balance <b id="supplyWalletBalance">— TZS</b></div></div><div class="action-layout"><article class="panel action-panel"><div class="panel-head"><h2>Supply TZS</h2><span class="status-tag">Variable APY</span></div><label>Asset</label><div class="asset-select"><span class="coin tzs">T</span><b>TZS</b><small>Mock Tanzanian Shilling</small><span>⌄</span></div><label for="supplyAmount">Amount</label><div class="amount-box"><input id="supplyAmount" type="number" min="0" placeholder="0.00"><button data-max="supply">Max</button><span>TZS</span></div><div class="form-summary"><p>Your estimated yield (APY)<b id="supplyApy">—</b></p><p>Estimated earnings (1Y)<b id="supplyEarnings">—</b></p></div><button class="btn primary wide" data-action="supply">Supply TZS</button><p class="form-footnote">You receive cTSH receipt tokens representing your pool share.</p></article><aside class="illustration-card supply-illustration"><div class="coin-stack">◉<br>◉◉<br>◉◉◉</div><h3>Put your TZS<br>to work.</h3></aside></div></section>
+        <section id="page-borrow" class="page"><div class="page-title"><div><span class="eyebrow">ACCESS YOUR LIQUIDITY</span><h1>Borrow</h1><p>Borrow TZS against your collateral.</p></div><div class="balance-chip">Health Factor <b id="borrowHealth">—</b></div></div><div class="action-layout"><article class="panel action-panel"><div class="panel-head"><h2>Borrow TZS</h2><span class="status-tag" id="borrowRate">Variable rate</span></div><label>Borrow Amount</label><div class="amount-box"><input id="borrowAmount" type="number" min="0" placeholder="0.00"><button data-max="borrow">Max</button><span>TZS</span></div><div class="form-summary"><p>Your collateral value (tCRDB + tNMB)<b id="borrowCollateral">—</b></p><p>Available borrowing capacity<b id="borrowCapacity">—</b></p><p>Estimated interest APR<b id="borrowApr">—</b></p><p>Upfront fee (2%, one-time)<b id="borrowFee">—</b></p><p>You receive<b id="borrowReceive">—</b></p><p>Health factor after borrowing<b id="borrowAfterHf">—</b></p></div><button class="btn primary wide" data-action="borrow">Borrow TZS</button><p class="form-footnote" id="borrowNote">Borrowing is subject to collateral value, available pool liquidity and protocol limits.</p></article><aside class="illustration-card borrow-illustration"><div class="shield">✓</div><h3>Borrow with<br>confidence.</h3><p>Keep your investments while accessing liquidity.</p></aside></div><article class="panel loan-details" id="debtDetails" hidden></article></section>
+        <section id="page-wallet" class="page"><div class="page-title"><div><span class="eyebrow">YOUR ASSETS</span><h1>My Wallet</h1><p>Manage your assets and positions.</p></div><div class="balance-chip">Wallet Balance <b id="walletTzs">— TZS</b></div></div><div class="wallet-grid"><article class="panel wallet-balance"><h2>Wallet Balance</h2><strong id="walletBalanceLarge">— TZS</strong><p>Available nTZS balance</p><div class="wallet-btns"><button class="btn primary" data-go="supply">Supply TZS</button><button class="btn outline dark" id="faucetBtn" hidden>Get test tokens</button></div></article><article class="panel wallet-positions"><div class="panel-head"><h2>Your Positions</h2><span id="walletHealth" class="status-tag">Health Factor —</span></div><div id="walletPositions"></div></article></div><article class="panel wallet-collateral"><div class="panel-head"><h2>Collateral Assets</h2><span class="muted">Combined collateral position</span></div><div id="collateralPositions"></div></article></section>
+        <section id="page-assets" class="page"><div class="page-title"><div><span class="eyebrow">PROTOCOL MANAGEMENT</span><h1>Assets</h1><p>Collateral asset status and oracle prices.</p></div><span class="status-tag">Admin access</span></div><div id="assetsContent"></div></section><section id="page-allhistory" class="page"><div class="page-title"><div><span class="eyebrow">PROTOCOL MANAGEMENT</span><h1>Transaction History</h1><p>Every transaction from every wallet, newest first.</p></div><span class="status-tag" id="allHistCount">—</span></div><article class="panel"><div class="admin-controls"><input id="allHistSearch" placeholder="Search wallet address 0x…" aria-label="Search wallet address"><select id="allHistFilter" class="select-control compact"><option value="all">All types</option><option>Supply</option><option>Withdraw</option><option>Borrow</option><option>Repay</option><option>Deposit collateral</option><option>Withdraw collateral</option><option>Liquidation</option></select></div><div id="allHistTable" class="table-wrap" style="margin-top:14px"></div></article></section><section id="page-liquidations" class="page"><div class="page-title"><div><span class="eyebrow">OPEN OPPORTUNITIES</span><h1>Liquidations</h1><p id="liqSub">Loans that fell below a health factor of 1.00. Repay part of the debt and receive the borrower's collateral at a 5% bonus.</p></div><span class="status-tag" id="liqCount">—</span></div><div id="liquidationList"></div></section><section id="page-history" class="page"><div class="page-title"><div><span class="eyebrow">ON-CHAIN ACTIVITY</span><h1>Transaction History</h1><p>Track all your transactions.</p></div><select id="historyFilter" class="select-control compact"><option value="all">All Types</option><option value="Supply">Supply</option><option value="Borrow">Borrow</option><option value="Repay">Repay</option><option value="Withdraw">Withdraw</option><option value="Deposit collateral">Deposit collateral</option><option value="Withdraw collateral">Withdraw collateral</option><option value="Liquidation">Liquidation (you liquidated)</option><option value="Liquidated">Liquidated (your loan)</option></select></div><article class="panel"><div class="panel-head"><h2>Recent Activity</h2><span class="muted">From Base Sepolia events</span></div><div id="historyTable" class="table-wrap"></div></article></section>
+        <section id="page-admin" class="page"><div class="page-title"><div><span class="eyebrow">PROTOCOL MANAGEMENT</span><h1>Admin console</h1><p>Protocol health, funds and controls.</p></div><span class="status-tag">Admin access</span></div><div class="tabs admin-tabs"><button class="tab active" data-admin-tab="overview">Overview</button><button class="tab" data-admin-tab="risk">Risk</button><button class="tab" data-admin-tab="governance">Governance</button></div><div id="adminContent"></div></section>
+        <section id="page-settings" class="page"><div class="page-title"><div><span class="eyebrow">PREFERENCES</span><h1>Settings</h1><p>Network and contract information.</p></div></div><article class="panel settings-panel"><div class="setting-row"><div><b>Network</b><small>Blockchain network used by NexaFi</small></div><span id="settingsNetwork">Base Sepolia</span></div><div class="setting-row"><div><b>Connected wallet</b><small>Your address on this network</small></div><span id="settingsWallet">Not connected</span></div><div id="settingsAddresses"></div></article></section>
+      </div>
+    </main>
+  </div>
+  <div id="modalBackdrop" class="modal-backdrop" hidden><div class="modal"><button class="modal-close" id="modalClose">×</button><div id="modalContent"></div></div></div>
+  <footer class="site-footer">NexaFi · Base Sepolia demonstration · Tokenized collateral and prices are testnet representations.</footer>
+</body></html>

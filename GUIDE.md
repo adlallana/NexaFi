@@ -53,10 +53,10 @@ anvil --state anvil-state.json
 
 Anvil prints 10 test accounts and their private keys. These keys are public test keys that everyone knows. Use them only on this local chain, never on a real network. `--state anvil-state.json` saves the chain when you stop Anvil and reloads it next time, so your local loans and balances survive a restart (the file is git-ignored).
 
-**Terminal 2: deploy the local copy** (use the "Private Key (0)" that Anvil printed):
+**Terminal 2: deploy the local copy** (use the "Available Accounts (0)" address that Anvil printed; Anvil accounts are unlocked, so no private key is needed):
 
 ```bash
-forge script script/DeployLocal.s.sol --rpc-url local --broadcast --private-key <Anvil Private Key 0>
+forge script script/DeployLocal.s.sol --rpc-url local --broadcast --unlocked --sender <Anvil Account 0 address>
 ```
 
 This runs exactly the same steps as the testnet deploy. It writes `public/local/deployments.json` and `public/local/network.json`.
@@ -92,7 +92,7 @@ Do this once. Treat it as a new project: new addresses, an empty pool.
    ```
    It rewrites `public/deployments.json` with the new proxy addresses. It does not touch `public/network.json` if it already exists, so your custom `rpcUrl` stays.
 3. Check `public/deployments.json`: `pool`, `collateralManager` and `oracle` are the proxy addresses. The `...Implementation` entries are the logic contracts.
-4. Verify the three logic contracts on Basescan (same `forge verify-contract` command you used before, once per logic address from `deployments.json`). Basescan then recognises the proxies and offers "Read as Proxy" and "Write as Proxy".
+4. Verify the contracts on Basescan, so people can read the code. Details are in section 2a below.
 5. Save the storage layout baseline, which the upgrade safety check compares against later:
    ```bash
    npm run layout:save
@@ -104,6 +104,70 @@ Do this once. Treat it as a new project: new addresses, an empty pool.
    git push
    ```
 7. Render redeploys by itself. Open the Render dashboard and wait for "Live". If it does not start, use "Manual Deploy", then "Deploy latest commit". Hard-refresh the site and test with a second wallet.
+
+### 2a. Verifying the contracts on Basescan
+
+**What you need**
+- A free Etherscan account and an API key from https://etherscan.io/apis (one v2 key works for Base Sepolia).
+- The project folder open in the terminal, and `public/deployments.json` written by the deploy.
+- The code in your folder must be exactly what was deployed. If you edit a contract after deploying, verification fails with a bytecode mismatch.
+
+**Step 1: set the key** (typed hidden, so it is not saved in your shell history)
+
+```bash
+read -s ETHERSCAN_API_KEY; export ETHERSCAN_API_KEY
+```
+
+Paste the key, press Enter (nothing shows), then define a small helper that reads an address from `deployments.json`:
+
+```bash
+a() { node -p "require('./public/deployments.json').$1"; }
+```
+
+**Step 2: the three logic contracts** (no constructor arguments)
+
+```bash
+forge verify-contract $(a poolImplementation) src/LendingPool.sol:LendingPool --chain base-sepolia --etherscan-api-key $ETHERSCAN_API_KEY --watch
+forge verify-contract $(a collateralManagerImplementation) src/CollateralManager.sol:CollateralManager --chain base-sepolia --etherscan-api-key $ETHERSCAN_API_KEY --watch
+forge verify-contract $(a oracleImplementation) src/PriceOracle.sol:PriceOracle --chain base-sepolia --etherscan-api-key $ETHERSCAN_API_KEY --watch
+```
+
+**Step 3: the receipt token**
+
+```bash
+forge verify-contract $(a ctsh) src/CTSH.sol:CTSH --chain base-sepolia --etherscan-api-key $ETHERSCAN_API_KEY --watch
+```
+
+**Step 4: the three proxies.** Easiest: open each proxy address on https://sepolia.basescan.org (`pool`, `collateralManager`, `oracle`). Basescan usually detects the proxy by itself. If not, use Contract, More Options, "Is this a proxy?", Verify. Then "Read as Proxy" and "Write as Proxy" appear.
+
+To verify the proxies by command instead, you need the constructor data each proxy was created with. `DEPLOYER` is your deployer wallet address (the one you deployed from):
+
+```bash
+DEPLOYER=<your deployer address>
+PROXY=lib/openzeppelin-contracts/contracts/proxy/ERC1967/ERC1967Proxy.sol:ERC1967Proxy
+
+ORACLE_INIT=$(cast calldata "initialize(address)" $DEPLOYER)
+forge verify-contract $(a oracle) $PROXY --chain base-sepolia --etherscan-api-key $ETHERSCAN_API_KEY --constructor-args $(cast abi-encode "constructor(address,bytes)" $(a oracleImplementation) $ORACLE_INIT) --watch
+
+CM_INIT=$(cast calldata "initialize(address,address,address,address)" $DEPLOYER $(a oracle) $(a crdb) $(a nmb))
+forge verify-contract $(a collateralManager) $PROXY --chain base-sepolia --etherscan-api-key $ETHERSCAN_API_KEY --constructor-args $(cast abi-encode "constructor(address,bytes)" $(a collateralManagerImplementation) $CM_INIT) --watch
+
+POOL_INIT=$(cast calldata "initialize(address,address,address,address)" $DEPLOYER $(a ntzs) $(a ctsh) $(a collateralManager))
+forge verify-contract $(a pool) $PROXY --chain base-sepolia --etherscan-api-key $ETHERSCAN_API_KEY --constructor-args $(cast abi-encode "constructor(address,bytes)" $(a poolImplementation) $POOL_INIT) --watch
+```
+
+**Step 5 (optional): the mock tokens and the faucet** (these take constructor arguments)
+
+```bash
+forge verify-contract $(a ntzs) src/MockERC20.sol:MockERC20 --chain base-sepolia --etherscan-api-key $ETHERSCAN_API_KEY --constructor-args $(cast abi-encode "constructor(string,string)" "nTZS" "nTZS") --watch
+forge verify-contract $(a crdb) src/MockERC20.sol:MockERC20 --chain base-sepolia --etherscan-api-key $ETHERSCAN_API_KEY --constructor-args $(cast abi-encode "constructor(string,string)" "Mock CRDB share" "tCRDB") --watch
+forge verify-contract $(a nmb) src/MockERC20.sol:MockERC20 --chain base-sepolia --etherscan-api-key $ETHERSCAN_API_KEY --constructor-args $(cast abi-encode "constructor(string,string)" "Mock NMB share" "tNMB") --watch
+forge verify-contract $(a faucet) src/TestnetFaucet.sol:TestnetFaucet --chain base-sepolia --etherscan-api-key $ETHERSCAN_API_KEY --constructor-args $(cast abi-encode "constructor(address)" $DEPLOYER) --watch
+```
+
+**What success looks like:** each command ends with "Pass - Verified". "Already verified" is also fine. On Basescan, the Contract tab then shows a green tick and the source code.
+
+**If it fails:** "bytecode does not match" means the code in your folder differs from what was deployed. "Invalid API key" means the key is wrong or not set (run Step 1 again). Wait a minute and retry if Basescan says the contract is not found yet.
 
 ## 3. Making an upgrade (the loop you will repeat)
 
@@ -136,7 +200,7 @@ The goal is to see the upgrade working on a chain that already contains old loan
 1. You need the OLD version running locally with some activity. If your local Anvil still has the last released version deployed, use it. If not, check out the last released commit, run the local deploy (section 1), and come back to your new code afterwards (`git stash` or switch branches). Create some state in the app: a lender supply, a loan with collateral.
 2. With your changed code in the project folder, upgrade the local proxy. `TARGET` is `pool`, `collateralManager` or `oracle`:
    ```bash
-   TARGET=pool forge script script/Upgrade.s.sol --rpc-url local --broadcast --private-key <Anvil Private Key 0>
+   TARGET=pool forge script script/Upgrade.s.sol --rpc-url local --broadcast --unlocked --sender <Anvil Account 0 address>
    ```
 3. Run `npm run start:local` and check in the app that:
    - the old supplies, loans, collateral and interest are all still there;
@@ -168,7 +232,7 @@ TARGET=pool forge script script/Upgrade.s.sol --rpc-url base_sepolia --broadcast
 ```
 
 Then:
-1. Note the "New logic" address that the script prints. Verify it on Basescan like before, and update the matching `...Implementation` entry in `public/deployments.json` (it is information only; the app does not need it).
+1. Note the "New logic" address that the script prints. Verify it on Basescan (Step 2 of section 2a, with the new address in place of `$(a poolImplementation)`), and update the matching `...Implementation` entry in `public/deployments.json` (it is information only; the app does not need it).
 2. Save the new baseline: `npm run layout:save`.
 3. Commit and push. This also publishes any frontend changes, and Render redeploys:
    ```bash

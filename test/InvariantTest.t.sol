@@ -23,43 +23,15 @@ contract PoolHandler is Test {
     /// @notice Set once any action lowers the cTSH price (only a bad-debt write-off can).
     bool public priceEverDropped;
 
-    constructor(
-        LendingPool p,
-        CollateralManager c,
-        PriceOracle o,
-        MockERC20 n,
-        MockERC20 cr,
-        MockERC20 nm,
-        address adminAddr,
-        address[] memory who,
-        uint256 startTime
-    ) {
-        pool = p;
-        cm = c;
-        oracle = o;
-        ntzs = n;
-        crdb = cr;
-        nmb = nm;
-        admin = adminAddr;
-        actors = who;
-        clock = startTime;
+    constructor(LendingPool p, CollateralManager c, PriceOracle o, MockERC20 n, MockERC20 cr, MockERC20 nm, address adminAddr, address[] memory who, uint256 startTime) {
+        pool = p; cm = c; oracle = o; ntzs = n; crdb = cr; nmb = nm; admin = adminAddr; actors = who; clock = startTime;
     }
 
-    function actorsLength() external view returns (uint256) {
-        return actors.length;
-    }
+    function actorsLength() external view returns (uint256) { return actors.length; }
+    function actorAt(uint256 i) external view returns (address) { return actors[i]; }
 
-    function actorAt(uint256 i) external view returns (address) {
-        return actors[i];
-    }
-
-    function _actor(uint256 seed) internal view returns (address) {
-        return actors[seed % actors.length];
-    }
-
-    function _token(uint256 seed) internal view returns (MockERC20) {
-        return seed % 2 == 0 ? crdb : nmb;
-    }
+    function _actor(uint256 seed) internal view returns (address) { return actors[seed % actors.length]; }
+    function _token(uint256 seed) internal view returns (MockERC20) { return seed % 2 == 0 ? crdb : nmb; }
 
     function supply(uint256 seed, uint256 amount) external {
         address a = _actor(seed);
@@ -103,6 +75,7 @@ contract PoolHandler is Test {
 
     function borrow(uint256 seed, uint256 amount) external {
         address a = _actor(seed);
+        if (pool.totalDebtOf(a) != 0) return; // one loan per borrower until it is repaid in full
         amount = bound(amount, 1e18, 5_000_000e18);
         vm.prank(a);
         pool.borrow(amount);
@@ -169,11 +142,7 @@ contract InvariantTest is BaseTest {
     function setUp() public override {
         super.setUp();
         address[] memory who = new address[](5);
-        who[0] = lender;
-        who[1] = secondLender;
-        who[2] = borrower;
-        who[3] = stranger;
-        who[4] = liquidator;
+        who[0] = lender; who[1] = secondLender; who[2] = borrower; who[3] = stranger; who[4] = liquidator;
         vm.startPrank(admin);
         for (uint256 i; i < who.length; i++) {
             crdb.mint(who[i], STARTING_COLLATERAL);
@@ -207,12 +176,8 @@ contract InvariantTest is BaseTest {
             crdbSum += collateralManager.collateralBalances(handler.actorAt(i), address(crdb));
             nmbSum += collateralManager.collateralBalances(handler.actorAt(i), address(nmb));
         }
-        assertEq(
-            crdb.balanceOf(address(collateralManager)), crdbSum + collateralManager.insuranceCollateral(address(crdb))
-        );
-        assertEq(
-            nmb.balanceOf(address(collateralManager)), nmbSum + collateralManager.insuranceCollateral(address(nmb))
-        );
+        assertEq(crdb.balanceOf(address(collateralManager)), crdbSum + collateralManager.insuranceCollateral(address(crdb)));
+        assertEq(nmb.balanceOf(address(collateralManager)), nmbSum + collateralManager.insuranceCollateral(address(nmb)));
     }
 
     /// @notice Protocol money (upfront fees, reserve, insurance) never exceeds the pool's cash, so lendable cash cannot underflow.

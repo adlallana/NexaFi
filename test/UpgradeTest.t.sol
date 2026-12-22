@@ -11,25 +11,19 @@ import {PriceOracle} from "../src/PriceOracle.sol";
 /// @notice A pretend next version of the pool, with one new function, used to prove an upgrade keeps all state.
 contract LendingPoolV2 is LendingPool {
     /// @notice New code that only exists after the upgrade.
-    function version() external pure returns (uint256) {
-        return 2;
-    }
+    function version() external pure returns (uint256) { return 2; }
 }
 
 /// @notice A pretend next version of the collateral manager.
 contract CollateralManagerV2 is CollateralManager {
     /// @notice New code that only exists after the upgrade.
-    function version() external pure returns (uint256) {
-        return 2;
-    }
+    function version() external pure returns (uint256) { return 2; }
 }
 
 /// @notice A pretend next version of the oracle.
 contract PriceOracleV2 is PriceOracle {
     /// @notice New code that only exists after the upgrade.
-    function version() external pure returns (uint256) {
-        return 2;
-    }
+    function version() external pure returns (uint256) { return 2; }
 }
 
 /// @title UpgradeTest
@@ -91,7 +85,7 @@ contract UpgradeTest is BaseTest {
         uint256 debtBefore = pool.totalDebtOf(borrower);
         uint256 assetsBefore = pool.totalPoolAssets();
         uint256 cashBefore = pool.trackedCash();
-        assertEq(debtBefore, 10_120_000e18);
+        assertEq(debtBefore, 10_160_000e18);
 
         address logic = address(new LendingPoolV2());
         vm.prank(admin);

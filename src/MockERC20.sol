@@ -13,7 +13,5 @@ contract MockERC20 is ERC20, Ownable {
     /// @notice Mints `amount` to `to`; owner only.
     /// @param to Recipient.
     /// @param amount Token amount (18 decimals).
-    function mint(address to, uint256 amount) external onlyOwner {
-        _mint(to, amount);
-    }
+    function mint(address to, uint256 amount) external onlyOwner { _mint(to, amount); }
 }

@@ -177,13 +177,13 @@ contract LiquidationTest is BaseTest {
         vm.stopPrank();
     }
 
-    /// @notice A loan can become liquidatable through interest alone, with no price change: 90M borrowed at the 48% rate grows past 75% of 178M collateral after about 368 days.
+    /// @notice A loan can become liquidatable through interest alone, with no price change: 90M borrowed at the 30% rate grows past 75% of 178M collateral after about 588 days.
     function test_Liquidate_AfterInterestPushesTheLoanOverTheThreshold() public {
         _supply(lender, LIQUIDITY);
         _deposit(borrower, nmb, 100_000e18);
         _borrow(borrower, 90_000_000e18);
         assertGt(pool.healthFactorOf(borrower), 1e18);
-        _advanceTime(600 days);
+        _advanceTime(700 days);
         assertLt(pool.healthFactorOf(borrower), 1e18);
         _liquidate(liquidator, borrower, nmb, pool.totalDebtOf(borrower) / 2);
         assertGt(nmb.balanceOf(liquidator), 0);
@@ -218,7 +218,7 @@ contract LiquidationTest is BaseTest {
         _runBadDebtScenario();
         assertEq(pool.insuranceBalance(), 0);
         assertEq(pool.insuranceLossesCovered(), 0);
-        assertEq(pool.protocolRevenue(), 427_200e18);
+        assertEq(pool.protocolRevenue(), 213_600e18);
     }
 
     /// @notice The unpaid principal leaves pool assets and the cTSH price falls.
@@ -229,11 +229,11 @@ contract LiquidationTest is BaseTest {
         assertLt(pool.exchangeRate(), 1e18);
     }
 
-    /// @notice Pool cash: 100M, minus the 10.68M loan paid out net of its 427,200 fee, plus what the liquidator repaid.
+    /// @notice Pool cash: 100M, minus the 10.68M loan paid out net of its 213,600 fee, plus what the liquidator repaid.
     function test_Liquidate_BadDebt_PoolCash() public {
         _runBadDebtScenario();
         uint256 repaid = _repayForValue(5_000_000e18);
-        assertEq(ntzs.balanceOf(address(pool)), LIQUIDITY - 10_252_800e18 + repaid);
+        assertEq(ntzs.balanceOf(address(pool)), LIQUIDITY - 10_466_400e18 + repaid);
     }
 
     /// @notice Builds 500 nTZS of insurance from interest, then crashes the price so the loan is bad debt.

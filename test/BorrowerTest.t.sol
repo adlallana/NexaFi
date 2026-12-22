@@ -65,13 +65,13 @@ contract BorrowerTest is BaseTest {
         assertEq(collateralManager.getBorrowCapacity(borrower), 5_340_000e18);
     }
 
-    /// @notice Borrowing pays the amount minus the one-time 4% fee and books the full amount as debt.
+    /// @notice Borrowing pays the amount minus the one-time 2% fee and books the full amount as debt.
     function test_Borrow_PaysNetOfTheFixedFee() public {
         _supply(lender, LIQUIDITY);
         _deposit(borrower, nmb, 10_000e18);
         uint256 balanceBefore = ntzs.balanceOf(borrower);
         _borrow(borrower, 10_000_000e18);
-        assertEq(ntzs.balanceOf(borrower) - balanceBefore, 9_600_000e18);
+        assertEq(ntzs.balanceOf(borrower) - balanceBefore, 9_800_000e18);
         assertEq(pool.totalDebtOf(borrower), 10_000_000e18);
         assertEq(pool.totalBorrowedPrincipal(), 10_000_000e18);
         assertEq(pool.availableCash(), 90_000_000e18);
@@ -132,18 +132,40 @@ contract BorrowerTest is BaseTest {
         vm.expectRevert(bytes("BORROWING_PAUSED"));
         vm.prank(borrower);
         pool.borrow(1e18);
-        _repay(borrower, 10_000_000e18);
+        _repayAll(borrower);
         assertFalse(pool.borrowingPaused());
         _borrow(borrower, 1_000_000e18);
     }
 
-    /// @notice Interest builds up at the utilisation-based rate: a 10% utilised pool charges 6% a year, so 73 days cost 1.2% of the principal.
+    /// @notice A user with an open loan cannot borrow again, even after a partial repayment.
+    function test_Borrow_RevertsWhileALoanIsOpen() public {
+        _openShareLoan();
+        vm.expectRevert(bytes("LOAN_ALREADY_OPEN"));
+        vm.prank(borrower);
+        pool.borrow(1e18);
+        _repay(borrower, 1_000_000e18);
+        vm.expectRevert(bytes("LOAN_ALREADY_OPEN"));
+        vm.prank(borrower);
+        pool.borrow(1e18);
+    }
+
+    /// @notice Once the loan is repaid in full the user can borrow again, and the new loan starts clean.
+    function test_Borrow_AllowedAgainAfterFullRepayment() public {
+        _openShareLoan();
+        _advanceTime(10 days);
+        _repayAll(borrower);
+        assertEq(pool.totalDebtOf(borrower), 0);
+        _borrow(borrower, 1_000_000e18);
+        assertEq(pool.totalDebtOf(borrower), 1_000_000e18);
+    }
+
+    /// @notice Interest builds up at the utilisation-based rate: a 10% utilised pool charges 8% a year, so 73 days cost 1.6% of the principal.
     function test_Interest_AccruesAtTheDemoRate() public {
         _openShareLoan();
         _advanceTime(73 days);
-        assertEq(pool.totalDebtOf(borrower), 10_120_000e18);
+        assertEq(pool.totalDebtOf(borrower), 10_160_000e18);
         _advanceTime(73 days);
-        assertEq(pool.totalDebtOf(borrower), 10_240_000e18);
+        assertEq(pool.totalDebtOf(borrower), 10_320_000e18);
     }
 
     /// @notice A partial repayment pays interest first, then principal.
@@ -153,8 +175,8 @@ contract BorrowerTest is BaseTest {
         _repay(borrower, 500_000e18);
         (uint256 principal, uint256 interest,) = pool.loans(borrower);
         assertEq(interest, 0);
-        assertEq(principal, 9_620_000e18);
-        assertEq(pool.totalBorrowedPrincipal(), 9_620_000e18);
+        assertEq(principal, 9_660_000e18);
+        assertEq(pool.totalBorrowedPrincipal(), 9_660_000e18);
     }
 
     /// @notice Repaying more than the debt only takes the debt.

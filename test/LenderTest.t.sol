@@ -59,8 +59,8 @@ contract LenderTest is BaseTest {
     /// @notice Starting a loan creates debt, not lender earnings: the cTSH price stays put, and the upfront fee goes to protocol revenue.
     function test_Origination_DoesNotRaiseThePrice() public {
         _openShareLoan();
-        assertEq(pool.upfrontFeesCollected(), 400_000e18);
-        assertEq(pool.protocolRevenue(), 400_000e18);
+        assertEq(pool.upfrontFeesCollected(), 200_000e18);
+        assertEq(pool.protocolRevenue(), 200_000e18);
         assertEq(pool.totalPoolAssets(), LIQUIDITY);
         assertEq(pool.exchangeRate(), 1e18);
         assertEq(pool.earnedInterestOf(lender), 0);
@@ -70,7 +70,7 @@ contract LenderTest is BaseTest {
     function test_UnpaidInterest_DoesNotRaiseThePrice() public {
         _openShareLoan();
         _advanceTime(73 days);
-        assertEq(pool.totalDebtOf(borrower), 10_120_000e18);
+        assertEq(pool.totalDebtOf(borrower), 10_160_000e18);
         assertEq(pool.exchangeRate(), 1e18);
         assertEq(pool.earnedInterestOf(lender), 0);
     }
@@ -80,10 +80,10 @@ contract LenderTest is BaseTest {
         _openShareLoan();
         _advanceTime(73 days);
         _repay(borrower, 500_000e18);
-        assertEq(pool.totalPoolAssets(), 100_090_000e18);
-        assertEq(pool.reserveBalance(), 24_000e18);
-        assertEq(pool.insuranceBalance(), 6_000e18);
-        assertEq(pool.upfrontFeesCollected(), 400_000e18);
+        assertEq(pool.totalPoolAssets(), 100_120_000e18);
+        assertEq(pool.reserveBalance(), 32_000e18);
+        assertEq(pool.insuranceBalance(), 8_000e18);
+        assertEq(pool.upfrontFeesCollected(), 200_000e18);
     }
 
     /// @notice Interest paid by the borrower raises the lender's balance; a later lender gets fewer cTSH per nTZS.
@@ -91,10 +91,10 @@ contract LenderTest is BaseTest {
         _openShareLoan();
         _advanceTime(73 days);
         _repayAll(borrower);
-        assertEq(pool.exchangeRate(), 1.0009e18);
-        assertEq(pool.suppliedBalanceOf(lender), 100_090_000e18);
-        assertEq(pool.earnedInterestOf(lender), 90_000e18);
-        _supply(secondLender, 100_090_000e18);
+        assertEq(pool.exchangeRate(), 1.0012e18);
+        assertEq(pool.suppliedBalanceOf(lender), 100_120_000e18);
+        assertEq(pool.earnedInterestOf(lender), 120_000e18);
+        _supply(secondLender, 100_120_000e18);
         assertEq(ctsh.balanceOf(secondLender), 100_000_000e18);
         assertEq(pool.earnedInterestOf(secondLender), 0);
     }
@@ -115,10 +115,10 @@ contract LenderTest is BaseTest {
         _openShareLoan();
         _advanceTime(73 days);
         _repayAll(borrower);
-        uint256 interest = 120_000e18;
+        uint256 interest = 160_000e18;
         assertEq(pool.reserveBalance(), interest * 20 / 100);
         assertEq(pool.insuranceBalance(), interest * 5 / 100);
         assertEq(pool.totalPoolAssets() - LIQUIDITY, interest * 75 / 100);
-        assertEq(pool.protocolRevenue(), 400_000e18 + interest * 20 / 100);
+        assertEq(pool.protocolRevenue(), 200_000e18 + interest * 20 / 100);
     }
 }

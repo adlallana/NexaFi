@@ -99,7 +99,7 @@
   async function renderHistory(){const el=$('#historyTable');if(!state.C||!state.address){el.innerHTML='<div class="empty-state">Connect wallet to load transaction history.</div>';return}
     if(!allScan.events.length)el.innerHTML='<div class="empty-state">Loading your transactions…</div>';
     allScan.listener=()=>{if(state.route==='history')drawUserHistory()};
-    try{await scanChain();drawUserHistory();await loadTimes(state.events);drawUserHistory()}catch(e){el.innerHTML='<div class="empty-state">Could not load event history. Reason: '+esc(allScan.lastError||e.shortMessage||e.message||String(e))+'</div>'}finally{allScan.listener=null}}
+    try{await scanChain();drawUserHistory();await loadTimes(state.events,drawUserHistory);drawUserHistory()}catch(e){el.innerHTML='<div class="empty-state">Could not load event history. Reason: '+esc(allScan.lastError||e.shortMessage||e.message||String(e))+'</div>'}finally{allScan.listener=null}}
   function renderMarkets(){if(state.D)$('#marketsTable').innerHTML=marketTable(state.D)}
   const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const allScan={top:null,owner:null,events:[],times:{},partial:false,p:null,scanning:false,listener:null};
@@ -125,11 +125,11 @@
           if(size>500)queue.unshift(...chunkRanges(r[0],r[1],Math.ceil(size/2)));else if(n<4){tries.set(k,n);queue.unshift(r);await sleep(700*n)}else allScan.partial=true}
         allScan.events.sort((x,y)=>y.block-x.block||y.index-x.index);if(allScan.listener)allScan.listener()}
       allScan.top=latest;return allScan.events}finally{allScan.scanning=false;allScan.p=null}})();return allScan.p}
-  async function loadTimes(list){for(const b of [...new Set(list.map(e=>e.block))]){if(allScan.times[b]===undefined){try{allScan.times[b]=(await rpcCall(p=>p.getBlock(b))).timestamp}catch(e){allScan.times[b]=null}}}}
+  async function loadTimes(list,redraw){const todo=[...new Set(list.map(e=>e.block))].filter(b=>!allScan.times[b]);let i=0,done=0;const worker=async()=>{while(i<todo.length){const b=todo[i++];for(let k=0;k<4;k++){try{const blk=await rpcCall(p=>p.getBlock(b));if(blk&&blk.timestamp){allScan.times[b]=blk.timestamp;break}}catch(e){}await new Promise(r=>setTimeout(r,500*(k+1)))}if(++done%10===0&&redraw)redraw()}};await Promise.all([worker(),worker(),worker(),worker()])}
   async function renderAllHistory(){const el=$('#allHistTable');if(!el)return;if(!state.admin||!state.C){el.innerHTML='';return}
     if(!allScan.events.length)el.innerHTML='<div class="empty-state">Loading all transactions…</div>';
     allScan.listener=()=>{if(allScan.events.length&&state.route==='allhistory')drawAllHistory()};
-    try{await scanChain();await loadTimes(allScan.events.slice(0,100));drawAllHistory()}catch(e){el.innerHTML='<div class="empty-state">Could not load event history. Reason: '+esc(allScan.lastError||e.shortMessage||e.message||String(e))+'</div>'}finally{allScan.listener=null}}
+    try{await scanChain();await loadTimes(allScan.events.slice(0,100),drawAllHistory);drawAllHistory()}catch(e){el.innerHTML='<div class="empty-state">Could not load event history. Reason: '+esc(allScan.lastError||e.shortMessage||e.message||String(e))+'</div>'}finally{allScan.listener=null}}
   function allHistRow(e){const a=e.args,sym=ad=>{const k=['crdb','nmb'].find(k=>state.A[k]&&String(ad).toLowerCase()===String(state.A[k]).toLowerCase());return k?tokenMeta[k].symbol:short(ad)};let who,amt,det='';
     switch(e.label){case'Supply':who=a.lender;amt=fmt(units(a.ntzsAmount))+' TZS';break;case'Withdraw':who=a.lender;amt=fmt(units(a.ntzsAmount))+' TZS';break;case'Borrow':who=a.borrower;amt=fmt(units(a.amount))+' TZS';break;case'Repay':who=a.borrower;amt=fmt(units(a.interestPaid+a.principalPaid))+' TZS';break;
       case'Liquidation':who=a.borrower;amt=fmt(units(a.debtRepaid))+' TZS';det=`Liquidated by ${short(a.liquidator)}, ${fmt(units(a.collateralSeized),4)} ${sym(a.asset)} taken`;break;default:who=a.borrower;amt=fmt(units(a.amount),4)+' '+sym(a.asset)}
